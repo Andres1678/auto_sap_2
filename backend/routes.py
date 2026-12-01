@@ -1485,21 +1485,33 @@ def _build_iso_dates_range(start_value, end_value):
 
 
 
-def _validar_mes_registro(fecha_value, usuario_actor, fecha_original=None):
+def _validar_mes_registro(fecha_value, usuario_actor, fecha_original=None, usuario_registro=None):
     fechas = [fecha_value] + ([fecha_original] if fecha_original is not None else [])
     hoy = datetime.now(ZoneInfo("America/Bogota")).date()
     usuario = str(usuario_actor or '').strip().lower()
     exceptuado = usuario in {'gonzalezanf', 'rodriguezso'}
     habilitado_2026 = usuario in {'riverossu'}
     mes_actual = (hoy.year, hoy.month)
+    # Apertura puntual de noviembre de 2026; el equipo se obtiene de la BD,
+    # nunca del campo editable enviado por el navegador.
+    propietario = str(usuario_registro or usuario_actor or '').strip().lower()
+    consultor = Consultor.query.filter(
+        func.lower(func.trim(Consultor.usuario)) == propietario
+    ).first() if propietario else None
+    equipo = getattr(consultor, 'equipo_obj', None)
+    nombre_equipo = str(getattr(equipo, 'nombre', '') or '').strip().upper()
+    noviembre_habilitado = bool(nombre_equipo) and nombre_equipo != 'DESBORDE'
     for valor in fechas:
         fecha = _parse_iso_date_for_range(valor)
         if not fecha:
             return 'Fecha de registro inválida.'
         periodo = (fecha.year, fecha.month)
         if (not exceptuado and periodo != mes_actual
+                and not (periodo == (2026, 11) and noviembre_habilitado)
                 and not (habilitado_2026 and fecha.year == 2026 and periodo < mes_actual)):
-            return 'El mes está cerrado para tu usuario. Solo se permite el mes actual salvo las excepciones autorizadas.'
+            return ('El mes está cerrado para tu usuario. Se permite el mes actual '
+                    'y noviembre de 2026 para consultores de equipos distintos de DESBORDE, '
+                    'salvo las excepciones individuales autorizadas.')
     return None
 
 
@@ -1526,12 +1538,12 @@ def _aviso_horas_diarias(usuario, fecha, horas_nuevas, exclude_id=None):
     }
 
 
-def _validar_fecha_registro_diario(fecha_value, usuario_actor, fecha_original=None):
+def _validar_fecha_registro_diario(fecha_value, usuario_actor, fecha_original=None, usuario_registro=None):
     fecha_obj = _parse_iso_date_for_range(fecha_value)
     hoy = datetime.now(ZoneInfo("America/Bogota")).date()
     if not fecha_obj:
         return "Fecha de registro inválida."
-    error_mes = _validar_mes_registro(fecha_value, usuario_actor, fecha_original)
+    error_mes = _validar_mes_registro(fecha_value, usuario_actor, fecha_original, usuario_registro)
     if error_mes:
         return error_mes
     # Excepción de fecha para el actor autenticado, tanto al crear como al editar.
@@ -1667,7 +1679,7 @@ def registrar_hora():
             return jsonify({'mensaje': 'Campos obligatorios faltantes'}), 400
 
         actor = getattr(getattr(g, "current_user", None), "usuario", "")
-        error_fecha = _validar_fecha_registro_diario(fecha, actor)
+        error_fecha = _validar_fecha_registro_diario(fecha, actor, usuario_registro=consultor.usuario)
         if error_fecha:
             return jsonify({'mensaje': error_fecha}), 403
         fecha = _parse_iso_date_for_range(fecha).isoformat()
@@ -1676,7 +1688,7 @@ def registrar_hora():
     # Revisar todos los días del rango, incluidas vacaciones y copias.
     actor = getattr(getattr(g, 'current_user', None), 'usuario', '')
     for fecha_item in fechas_a_crear:
-        error_mes = _validar_mes_registro(fecha_item, actor)
+        error_mes = _validar_mes_registro(fecha_item, actor, usuario_registro=consultor.usuario)
         if error_mes:
             return jsonify({'mensaje': error_mes}), 403
 
@@ -3246,7 +3258,7 @@ def editar_registro(id):
             return jsonify({'mensaje': 'Las vacaciones de ocupación 08 y tarea 15 solo pueden registrarse en días laborables, sin festivos de Colombia.'}), 400
 
         actor = getattr(getattr(g, "current_user", None), "usuario", "")
-        error_fecha = _validar_fecha_registro_diario(nueva_fecha, actor, registro.fecha)
+        error_fecha = _validar_fecha_registro_diario(nueva_fecha, actor, registro.fecha, usuario_registro=registro.usuario_consultor)
         if error_fecha:
             return jsonify({'mensaje': error_fecha}), 403
 
