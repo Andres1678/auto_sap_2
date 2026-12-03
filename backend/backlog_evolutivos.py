@@ -1,11 +1,11 @@
-"""Vista de backlog: datos fuente en Consolidación y estimación independiente."""
+"""Vista de backlog: estimación, estado y observaciones desde Consolidación."""
 from datetime import datetime
 from decimal import Decimal
 from flask import request, jsonify, g, current_app
 from sqlalchemy import func, or_, and_
 from sqlalchemy.exc import IntegrityError
 from backend.models import db, Cliente, Registro, CoeSapFuncionalCalificacion as Caso, CoeSapBacklogEvolutivo as Backlog
-from backend.backlog_evolutivos_core import CERRADOS, texto, identidades, indice_casos, resolver_registro, metricas, validar_estimacion
+from backend.backlog_evolutivos_core import CERRADOS, texto, identidades, indice_casos, resolver_registro, metricas
 
 
 def _aliases(cliente):
@@ -90,7 +90,7 @@ def _serializar(caso, config, cliente, horas, ambiguos, nombres):
                 registros_ambiguos=ambiguos,
                 actualizado_por=config.actualizado_por if config else None,
                 actualizado_en=config.actualizado_en.isoformat() if config and config.actualizado_en else None,
-                **metricas(config.horas_estimadas if config else None, horas))
+                **metricas(caso.total_horas_estimadas, horas))
 
 
 def registrar_rutas_backlog(bp, permission_required):
@@ -147,14 +147,13 @@ def registrar_rutas_backlog(bp, permission_required):
         data = request.get_json(silent=True)
         if not isinstance(data, dict):
             return jsonify(mensaje='El cuerpo debe ser un objeto JSON.'), 400
-        allowed = {'fecha_inicio', 'fecha_fin', 'horas_estimadas', 'responsable_cliente_id', 'version'}
+        allowed = {'fecha_inicio', 'fecha_fin', 'responsable_cliente_id', 'version'}
         if set(data) - allowed:
-            return jsonify(mensaje='Solo se pueden editar fechas, estimación y responsable.'), 400
+            return jsonify(mensaje='Solo se pueden editar fechas y responsable. La estimación se toma de Calificación.'), 400
         try:
             inicio, fin = _fecha(data.get('fecha_inicio')), _fecha(data.get('fecha_fin'))
             if inicio and fin and fin < inicio:
                 raise ValueError('La fecha fin no puede ser anterior al inicio.')
-            estimadas = validar_estimacion(data.get('horas_estimadas'))
             raw_responsable = data.get('responsable_cliente_id')
             responsable = int(raw_responsable) if raw_responsable not in (None, '') else None
             if isinstance(raw_responsable, bool) or (responsable is not None and str(responsable) != str(raw_responsable)):
@@ -177,7 +176,7 @@ def registrar_rutas_backlog(bp, permission_required):
                 config = Backlog(calificacion_id=caso_id, version=0)
                 db.session.add(config)
             config.fecha_inicio, config.fecha_fin = inicio, fin
-            config.horas_estimadas, config.responsable_cliente_id = estimadas, responsable
+            config.responsable_cliente_id = responsable
             config.actualizado_por = getattr(getattr(g, 'current_user', None), 'usuario', None)
             config.actualizado_en = datetime.utcnow()
             config.version += 1

@@ -19,7 +19,7 @@ function readUser() {
 function Planificacion({ row, clientes, headers, onClose, onSaved }) {
   const dialog = useRef(null);
   const [form, setForm] = useState({ fecha_inicio: row.fecha_inicio, fecha_fin: row.fecha_fin,
-    horas_estimadas: row.horas_estimadas ?? '', responsable_cliente_id: row.responsable_cliente_id || '', version: row.version });
+    responsable_cliente_id: row.responsable_cliente_id || '', version: row.version });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const busy = useRef(false);
@@ -42,12 +42,12 @@ function Planificacion({ row, clientes, headers, onClose, onSaved }) {
         <button type="button" className="bev-icon-button" disabled={saving} onClick={onClose} aria-label="Cerrar edición">×</button></div>
       <p className="bev-dialog-activity">{row.actividad || 'Sin actividad'}</p>
       <div className="bev-form-grid">
-        <label>Fecha de inicio<input name="fecha_inicio" type="date" value={form.fecha_inicio} onChange={change} /></label>
+        <label>Fecha de inicio<input autoFocus name="fecha_inicio" type="date" value={form.fecha_inicio} onChange={change} /></label>
         <label>Fecha de fin<input name="fecha_fin" type="date" min={form.fecha_inicio || undefined} value={form.fecha_fin} onChange={change} /></label>
-        <label>Horas estimadas<input autoFocus name="horas_estimadas" type="number" inputMode="decimal" min="0" max="99999999.99" step="0.01" value={form.horas_estimadas} onChange={change} placeholder="Ej. 40" /></label>
+        <label>Total horas estimadas · Calificación<input type="text" readOnly value={row.horas_estimadas === null ? "Sin estimación" : `${number(row.horas_estimadas)} h`} /></label>
         <label>Responsable / cliente<select name="responsable_cliente_id" value={form.responsable_cliente_id} onChange={change}><option value="">Cliente del caso</option>{clientes.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select></label>
       </div>
-      <p className="bev-note">El estado y las observaciones se consultan desde Consolidación. La estimación no cambia las horas registradas.</p>
+      <p className="bev-note">La estimación, el estado y las observaciones se consultan desde Calificación. Para cambiar la estimación, edita el caso en esa vista.</p>
       {error && <div className="bev-error" role="alert">{error}</div>}
       <div className="bev-dialog-actions"><button type="button" className="bev-button secondary" disabled={saving} onClick={onClose}>Cancelar</button><button type="submit" className="bev-button primary" disabled={saving}>{saving ? 'Guardando…' : 'Guardar planificación'}</button></div>
     </form>
@@ -126,7 +126,7 @@ export default function BacklogEvolutivos() {
       : result ? <>
         <p className="bev-scroll-help">Desliza horizontalmente para ver todas las columnas. Los encabezados permanecen visibles dentro de la tabla.</p>
         <div className="bev-table-scroll" tabIndex={0} role="region" aria-label="Tabla de backlog con desplazamiento horizontal y vertical">
-          <table className="bev-table"><thead><tr>{['Tipo', 'SD / ID', 'RF / Caso SM', 'Actividad', 'Inicio', 'Fin', 'Avance / consumo', 'Estado', 'Responsable', 'Estimadas', 'Ejecutadas', 'Observaciones', 'Planificación'].map((h) => <th scope="col" key={h}>{h}</th>)}</tr></thead>
+          <table className="bev-table"><thead><tr>{['Tipo', 'SD / ID', 'RF / Caso SM', 'Actividad', 'Inicio', 'Fin', 'Avance / consumo', 'Estado', 'Responsable', 'Estimadas · Calificación', 'Ejecutadas', 'Observaciones', 'Planificación'].map((h) => <th scope="col" key={h}>{h}</th>)}</tr></thead>
           <tbody>{result.data.map((row) => <tr key={row.id}>
             <td>{row.tipo}</td><td className="bev-case">{row.sd || '—'}</td><td className="bev-case">{row.rf || '—'}</td><td className="bev-activity">{row.actividad || 'Sin actividad'}</td><td>{date(row.fecha_inicio)}</td><td>{date(row.fecha_fin)}</td>
             <td><div className={`bev-progress ${row.porcentaje > 100 ? 'exceeded' : row.porcentaje >= 100 ? 'full' : ''}`}>
@@ -142,7 +142,7 @@ export default function BacklogEvolutivos() {
         <footer className="bev-pagination"><span>{result.total} casos · Página {result.page} de {Math.max(1, Math.ceil(result.total / result.page_size))}</span><div><button className="bev-button secondary" disabled={loading || result.page <= 1} onClick={() => load(applied, result.page - 1)}>Anterior</button><button className="bev-button secondary" disabled={loading || result.page * result.page_size >= result.total} onClick={() => load(applied, result.page + 1)}>Siguiente</button></div></footer>
       </> : null}
     </section>
-    <p className="bev-footnote">Las horas se consultan en todo el histórico del cliente, sin limitarse a las fechas de planificación. Alcanzar el 100 % de consumo no cierra el caso.</p>
+    <p className="bev-footnote">La estimación corresponde a Total horas estimadas de Calificación. Las horas ejecutadas se consultan en todo el histórico del cliente, sin limitarse a las fechas de planificación. Alcanzar el 100 % de consumo no cierra el caso.</p>
     {edit && <Planificacion key={edit.id} row={edit} clientes={catalogos.clientes} headers={headers} onClose={() => setEdit(null)} onSaved={saved} />}
   </main>;
 }
