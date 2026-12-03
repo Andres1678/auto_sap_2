@@ -1,0 +1,148 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { jfetch } from './lib/api';
+import './BacklogEvolutivos.css';
+
+const EMPTY = { cliente_id: '', responsable_cliente_id: '', estado: '', q: '', activos: '1' };
+const number = (value) => new Intl.NumberFormat('es-CO', { maximumFractionDigits: 2 }).format(value || 0);
+const date = (value) => value ? value.split('-').reverse().join('/') : 'Sin definir';
+async function jsonResponse(response) {
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.mensaje || `Error al consultar (${response.status}).`);
+  return data;
+}
+function readUser() {
+  try { return JSON.parse(localStorage.getItem('userData') || '{}') || {}; }
+  catch { return {}; }
+}
+
+function Planificacion({ row, clientes, headers, onClose, onSaved }) {
+  const dialog = useRef(null);
+  const [form, setForm] = useState({ fecha_inicio: row.fecha_inicio, fecha_fin: row.fecha_fin,
+    horas_estimadas: row.horas_estimadas ?? '', responsable_cliente_id: row.responsable_cliente_id || '', version: row.version });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const busy = useRef(false);
+  useEffect(() => { const element = dialog.current; element.showModal(); return () => element.close(); }, []);
+  const change = (event) => setForm((old) => ({ ...old, [event.target.name]: event.target.value }));
+  const save = async (event) => {
+    event.preventDefault();
+    if (busy.current) return;
+    busy.current = true; setSaving(true); setError('');
+    try {
+      await jsonResponse(await jfetch(`/coe-sap-funcional/backlog/${row.id}`, { method: 'PUT',
+        headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(form) }));
+      onSaved();
+    } catch (e) { setError(e.message); }
+    finally { busy.current = false; setSaving(false); }
+  };
+  return <dialog ref={dialog} className="bev-dialog" aria-labelledby="bev-edit-title" onCancel={(event) => { event.preventDefault(); if (!saving) onClose(); }}>
+    <form onSubmit={save}>
+      <div className="bev-dialog-head"><div><span className="bev-eyebrow">Planificación del caso</span><h2 id="bev-edit-title">{row.sd || row.rf}</h2></div>
+        <button type="button" className="bev-icon-button" disabled={saving} onClick={onClose} aria-label="Cerrar edición">×</button></div>
+      <p className="bev-dialog-activity">{row.actividad || 'Sin actividad'}</p>
+      <div className="bev-form-grid">
+        <label>Fecha de inicio<input name="fecha_inicio" type="date" value={form.fecha_inicio} onChange={change} /></label>
+        <label>Fecha de fin<input name="fecha_fin" type="date" min={form.fecha_inicio || undefined} value={form.fecha_fin} onChange={change} /></label>
+        <label>Horas estimadas<input autoFocus name="horas_estimadas" type="number" inputMode="decimal" min="0" max="99999999.99" step="0.01" value={form.horas_estimadas} onChange={change} placeholder="Ej. 40" /></label>
+        <label>Responsable / cliente<select name="responsable_cliente_id" value={form.responsable_cliente_id} onChange={change}><option value="">Cliente del caso</option>{clientes.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select></label>
+      </div>
+      <p className="bev-note">El estado y las observaciones se consultan desde Consolidación. La estimación no cambia las horas registradas.</p>
+      {error && <div className="bev-error" role="alert">{error}</div>}
+      <div className="bev-dialog-actions"><button type="button" className="bev-button secondary" disabled={saving} onClick={onClose}>Cancelar</button><button type="submit" className="bev-button primary" disabled={saving}>{saving ? 'Guardando…' : 'Guardar planificación'}</button></div>
+    </form>
+  </dialog>;
+}
+
+export default function BacklogEvolutivos() {
+  const user = useMemo(readUser, []);
+  const role = String(user?.rol_ref?.nombre || user?.rol_obj?.nombre || user?.rol || user?.user?.rol || '').trim().toUpperCase();
+  const permisos = (Array.isArray(user.permisos) ? user.permisos : []).map((p) => String(typeof p === 'string' ? p : p?.codigo || '').trim().toUpperCase());
+  const canEdit = role === 'ADMIN' || permisos.includes('BASE_REGISTRO_IMPORTAR');
+  const headers = useMemo(() => ({ 'X-User-Rol': role, 'X-User-Usuario': user.usuario || user?.user?.usuario || '' }), [role, user]);
+  const [catalogos, setCatalogos] = useState({ clientes: [], estados: [] });
+  const [catalogError, setCatalogError] = useState('');
+  const [draft, setDraft] = useState(EMPTY);
+  const [applied, setApplied] = useState(null);
+  const [result, setResult] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [edit, setEdit] = useState(null);
+  const sequence = useRef(0);
+  const controller = useRef(null);
+  useEffect(() => {
+    let alive = true;
+    jsonResponsePromise();
+    async function jsonResponsePromise() {
+      try { const data = await jsonResponse(await jfetch('/coe-sap-funcional/backlog/catalogos', { headers })); if (alive) setCatalogos(data); }
+      catch (e) { if (alive) setCatalogError(e.message); }
+    }
+    return () => { alive = false; sequence.current += 1; controller.current?.abort(); };
+  }, [headers]);
+  const load = useCallback(async (filters, page = 1) => {
+    const seq = ++sequence.current;
+    controller.current?.abort();
+    const abort = new AbortController(); controller.current = abort;
+    setLoading(true); setError('');
+    try {
+      const params = new URLSearchParams({ ...filters, page: String(page), page_size: '50' });
+      const data = await jsonResponse(await jfetch(`/coe-sap-funcional/backlog?${params}`, { headers, signal: abort.signal }));
+      if (seq === sequence.current) setResult(data);
+    } catch (e) {
+      if (seq === sequence.current && e.name !== 'AbortError') { setError(e.message); setResult(null); }
+    } finally { if (seq === sequence.current) setLoading(false); }
+  }, [headers]);
+  const change = (event) => setDraft((old) => ({ ...old, [event.target.name]: event.target.value }));
+  const pending = applied && JSON.stringify(draft) !== JSON.stringify(applied);
+  const apply = (event) => { event.preventDefault(); setNotice(''); setApplied({ ...draft }); load(draft); };
+  const clear = () => { sequence.current += 1; controller.current?.abort(); setDraft({ ...EMPTY }); setApplied(null); setResult(null); setError(''); setNotice(''); setLoading(false); };
+  const saved = () => { setEdit(null); setNotice('Planificación guardada.'); load(applied, result?.page || 1); };
+  const resumen = result?.resumen_pagina;
+  return <main className="bev-page">
+    <header className="bev-hero"><div><span className="bev-eyebrow">COE SAP · Seguimiento por cliente</span><h1>Backlog de evolutivos</h1><p>Casos, planificación y consumo de horas en un solo lugar.</p></div>
+      <Link className="bev-button secondary" to="/coe-sap-funcional/calificacion">Ir a Consolidación ↗</Link></header>
+    <form className="bev-filters" onSubmit={apply}>
+      <label>Cliente del caso<select required name="cliente_id" value={draft.cliente_id} onChange={change}><option value="">Selecciona un cliente</option>{catalogos.clientes.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select></label>
+      <label>Responsable / cliente<select name="responsable_cliente_id" value={draft.responsable_cliente_id} onChange={change}><option value="">Todos los responsables</option>{catalogos.clientes.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select></label>
+      <label>Estado<select name="estado" value={draft.estado} onChange={change}><option value="">Todos los estados</option>{catalogos.estados.map((estado) => <option key={estado} value={estado}>{estado}</option>)}</select></label>
+      <label>Mostrar<select name="activos" value={draft.activos} onChange={change}><option value="1">Solo casos activos</option><option value="0">Activos y cerrados</option></select></label>
+      <label className="bev-search">Buscar caso o actividad<input name="q" maxLength={120} value={draft.q} onChange={change} placeholder="SD, RF, actividad u observación" type="search" /></label>
+      <div className="bev-filter-actions"><button type="button" className="bev-button secondary" onClick={clear}>Limpiar</button><button className="bev-button primary" disabled={loading || !draft.cliente_id}>{loading ? 'Consultando…' : 'Aplicar filtros'}</button></div>
+      {pending && <p className="bev-pending" role="status">Hay cambios pendientes. Pulsa Aplicar filtros para actualizar la información.</p>}
+    </form>
+    {catalogError && <div className="bev-error" role="alert">No se pudieron cargar los catálogos: {catalogError}. Recarga la vista para volver a intentar.</div>}
+    {error && <div className="bev-error" role="alert">{error}</div>}
+    {notice && <p className="bev-success" role="status">{notice}</p>}
+    {resumen && <section className="bev-metrics" aria-label="Resumen de la página visible">
+      {[['Casos encontrados', result.total, 'Con los filtros aplicados'], ['Horas estimadas', `${number(resumen.horas_estimadas)} h`, 'Página visible'], ['Horas ejecutadas', `${number(resumen.horas_ejecutadas)} h`, 'Página visible'], ['Casos con exceso', resumen.casos_con_exceso, `${resumen.sin_estimacion} sin estimación · página visible`]].map(([title, value, subtitle]) => <article key={title}><span>{title}</span><strong>{value}</strong><small>{subtitle}</small></article>)}
+    </section>}
+    <section className="bev-panel" aria-busy={loading}>
+      <div className="bev-panel-head"><div><h2>{result && applied ? catalogos.clientes.find((c) => String(c.id) === applied.cliente_id)?.nombre || 'Casos del cliente' : 'Seguimiento de casos'}</h2><p>Consumo = horas ejecutadas ÷ estimadas. El estado determina el cierre del caso.</p></div>
+        {applied && <button className="bev-button secondary" disabled={loading} onClick={() => load(applied, result?.page || 1)}>Actualizar</button>}</div>
+      {!applied ? <div className="bev-empty"><span aria-hidden="true">▦</span><h3>Empieza por un cliente</h3><p>Selecciona el cliente y aplica los filtros para consultar sus casos.</p></div>
+      : loading ? <div className="bev-empty" role="status"><h3>Consultando casos y horas…</h3><p>Estamos cruzando los SD y RF con los registros asociados.</p></div>
+      : result && !result.data.length ? <div className="bev-empty"><h3>No hay casos con estos filtros</h3><p>Prueba otro estado o incluye los casos cerrados.</p></div>
+      : result ? <>
+        <p className="bev-scroll-help">Desliza horizontalmente para ver todas las columnas. Los encabezados permanecen visibles dentro de la tabla.</p>
+        <div className="bev-table-scroll" tabIndex={0} role="region" aria-label="Tabla de backlog con desplazamiento horizontal y vertical">
+          <table className="bev-table"><thead><tr>{['Tipo', 'SD / ID', 'RF / Caso SM', 'Actividad', 'Inicio', 'Fin', 'Avance / consumo', 'Estado', 'Responsable', 'Estimadas', 'Ejecutadas', 'Observaciones', 'Planificación'].map((h) => <th scope="col" key={h}>{h}</th>)}</tr></thead>
+          <tbody>{result.data.map((row) => <tr key={row.id}>
+            <td>{row.tipo}</td><td className="bev-case">{row.sd || '—'}</td><td className="bev-case">{row.rf || '—'}</td><td className="bev-activity">{row.actividad || 'Sin actividad'}</td><td>{date(row.fecha_inicio)}</td><td>{date(row.fecha_fin)}</td>
+            <td><div className={`bev-progress ${row.porcentaje > 100 ? 'exceeded' : row.porcentaje >= 100 ? 'full' : ''}`}>
+              <div><strong>{row.porcentaje === null ? 'Sin estimación' : `${number(row.porcentaje)} %`}</strong>{row.horas_excedidas > 0 && <small>+{number(row.horas_excedidas)} h</small>}</div>
+              {row.porcentaje !== null && <progress max="100" value={Math.max(0, Math.min(100, row.porcentaje))} aria-label={`Consumo de estimación del caso ${row.sd || row.rf}`} />}
+              {row.porcentaje !== null && !row.horas_excedidas && <small>{number(row.horas_restantes)} h disponibles</small>}
+            </div>{row.registros_ambiguos > 0 && <span className="bev-warning" title="Registros con identificadores compartidos o contradictorios. No se incluyeron en las horas de este caso.">{row.registros_ambiguos} registros por revisar</span>}</td>
+            <td><span className="bev-state">{row.estado}</span></td><td>{row.responsable}</td><td className="bev-numeric">{row.horas_estimadas === null ? '—' : `${number(row.horas_estimadas)} h`}</td><td className="bev-numeric">{number(row.horas_ejecutadas)} h</td>
+            <td className="bev-observations">{row.observaciones ? <details><summary>{row.observaciones.slice(0, 110)}{row.observaciones.length > 110 ? '…' : ''}</summary><p>{row.observaciones}</p></details> : <span className="bev-muted">Sin observaciones</span>}</td>
+            <td>{canEdit ? <button className="bev-button small secondary" onClick={() => setEdit(row)}>Editar</button> : <span className="bev-muted">Solo consulta</span>}</td>
+          </tr>)}</tbody></table>
+        </div>
+        <footer className="bev-pagination"><span>{result.total} casos · Página {result.page} de {Math.max(1, Math.ceil(result.total / result.page_size))}</span><div><button className="bev-button secondary" disabled={loading || result.page <= 1} onClick={() => load(applied, result.page - 1)}>Anterior</button><button className="bev-button secondary" disabled={loading || result.page * result.page_size >= result.total} onClick={() => load(applied, result.page + 1)}>Siguiente</button></div></footer>
+      </> : null}
+    </section>
+    <p className="bev-footnote">Las horas se consultan en todo el histórico del cliente, sin limitarse a las fechas de planificación. Alcanzar el 100 % de consumo no cierra el caso.</p>
+    {edit && <Planificacion key={edit.id} row={edit} clientes={catalogos.clientes} headers={headers} onClose={() => setEdit(null)} onSaved={saved} />}
+  </main>;
+}

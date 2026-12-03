@@ -1830,3 +1830,17 @@ class CoeSapFuncionalImportacionLote(db.Model):
     respuesta_json = db.Column(LONGTEXT, nullable=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     __table_args__ = (db.UniqueConstraint('job', 'lote', name='uq_coe107_job_lote'),)
+
+
+class CoeSapBacklogEvolutivo(db.Model):
+    """Datos manuales; estados y observaciones permanecen en Consolidación."""
+    __tablename__ = 'coe_sap_backlog_evolutivo'
+    id = db.Column(db.Integer, primary_key=True)
+    calificacion_id = db.Column(db.Integer, db.ForeignKey('coe_sap_funcional_calificacion.id', ondelete='CASCADE'), nullable=False, unique=True)
+    fecha_inicio = db.Column(db.Date, nullable=True)
+    fecha_fin = db.Column(db.Date, nullable=True)
+    horas_estimadas = db.Column(db.Numeric(10, 2), nullable=True)
+    responsable_cliente_id = db.Column(db.Integer, db.ForeignKey('clientes.id', ondelete='SET NULL'), nullable=True, index=True)
+    version = db.Column(db.Integer, nullable=False, default=1)
+    actualizado_por = db.Column(db.String(100), nullable=True)
+    actualizado_en = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)

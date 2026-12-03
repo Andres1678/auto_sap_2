@@ -27707,3 +27707,8 @@ def recordatorio_capacidad_registros():
     except Exception:
         app.logger.exception('Error consultando recordatorio personal de capacidad')
         return jsonify({'mensaje': 'No se pudo consultar el recordatorio de capacidad.'}), 500
+
+
+# Backlog de evolutivos: usar los mismos permisos de Consolidación.
+from backend.backlog_evolutivos import registrar_rutas_backlog
+registrar_rutas_backlog(bp, permission_required)

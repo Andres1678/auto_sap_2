@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Swal from "sweetalert2";
 import Select from "react-select";
@@ -3123,6 +3124,7 @@ export default function CalificacionCoeSapFuncional() {
         </div>
 
         <div className="calcoe-hero-actions">
+          <Link to="/coe-sap-funcional/backlog" className="calcoe-btn">Backlog de evolutivos ↗</Link>
           <button
             type="button"
             className="calcoe-btn danger"

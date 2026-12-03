@@ -34,6 +34,7 @@ import { jfetch } from './lib/api';
 import PerfilesModulos from './PerfilesModulos';
 import BaseCoeSapFuncional from './BaseCoeSapFuncional';
 import CalificacionCoeSapFuncional from './CalificacionCoeSapFuncional';
+import BacklogEvolutivos from './BacklogEvolutivos';
 import CargarBasesAuxiliaresCoeSap from './CargarBasesAuxiliaresCoeSap';
 import DashboardClientesCoeSap from './DashboardClientesCoeSap';
 import DetalleSeguimientoClienteCoeSap from './DetalleSeguimientoClienteCoeSap';
@@ -333,6 +334,15 @@ function App() {
               element={
                 <AdminRoute allow={['ADMIN']} requirePermiso="BASE_REGISTRO_VER">
                   <BaseCoeSapFuncional />
+                </AdminRoute>
+              }
+            />
+
+            <Route
+              path="/coe-sap-funcional/backlog"
+              element={
+                <AdminRoute requirePermiso="BASE_REGISTRO_VER">
+                  <BacklogEvolutivos />
                 </AdminRoute>
               }
             />
