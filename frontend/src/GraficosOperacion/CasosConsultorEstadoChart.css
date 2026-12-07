@@ -45,3 +45,21 @@
 .cc-over { color:#b0482a; font-weight:750; }
 @media (max-width:850px) { .cc-groups { grid-template-columns:1fr; } }
 @media (max-width:600px) { .cc-chart { padding:17px; } .cc-head, .cc-modal-head { align-items:flex-start; flex-direction:column; gap:12px; } .cc-modal { padding:17px; width:100%; } .cc-overlay { padding:8px; } .cc-head h2, .cc-modal-head h2 { font-size:19px; } .cc-summary { gap:15px; } .cc-bar-row { grid-template-columns:115px minmax(40px,1fr) 22px; gap:7px; } }
+
+/* Historial de Calificación: cerrado muestra la última entrada, abierto el texto íntegro. */
+.cc-table-scroll td.cc-observations { min-width: 360px; max-width: 480px; }
+.cc-observations summary { padding: 11px 12px; border: 1px solid #e3dfc0; border-radius: 8px; background: #fffdf3; color: #4d5e72; cursor: pointer; list-style: none; }
+.cc-observations summary::-webkit-details-marker { display: none; }
+.cc-observation-label { display: block; width: fit-content; margin-bottom: 8px; padding: 2px 7px; border-radius: 5px; color: #82601a; background: #fff1c6; font-size: 10px; font-weight: 750; }
+.cc-observation-preview { display: block; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; }
+.cc-observation-toggle { display: block; margin-top: 9px; color: #28598d; font-size: 11px; font-weight: 700; }
+.cc-observation-toggle::after { content: ' ▾'; }
+.cc-observations details[open] .cc-observation-toggle { margin-top: 0; }
+.cc-observations details[open] .cc-observation-toggle::after { content: ' ▴'; }
+.cc-observations .cc-open-only { display: none; }
+.cc-observations details[open] .cc-open-only { display: inline; }
+.cc-observations details[open] .cc-closed-only, .cc-observations details[open] .cc-observation-preview { display: none; }
+.cc-observation-history { max-height: 360px; overflow: auto; margin-top: 9px; padding: 13px; border: 1px solid #dce6f1; border-radius: 8px; background: #f8fbff; }
+.cc-observation-history > span { color: #6e8198; font-size: 10px; font-weight: 750; text-transform: uppercase; letter-spacing: .04em; }
+.cc-observation-history p { margin: 10px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; color: #425c78; line-height: 1.75; }
+.cc-muted { color: #7a8ba1; }

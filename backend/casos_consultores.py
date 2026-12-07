@@ -5,7 +5,7 @@ from backend.models import db, Consultor, CoeSapFuncionalCalificacion as Caso
 from backend.clientes_identidad import obtener_indice
 from backend.backlog_evolutivos import _ejecutadas
 from backend.backlog_evolutivos_core import CERRADOS, metricas
-from backend.casos_consultores_core import normalizar, indice_consultores, resolver_asignados, agrupar_asignaciones
+from backend.casos_consultores_core import normalizar, indice_consultores, resolver_asignados, agrupar_asignaciones, ultima_observacion
 
 
 def _values(name):
@@ -72,6 +72,10 @@ def registrar_casos_consultores(bp, permission_required, scope_fn):
         casos = {c.id:c for c, consultor in population if consultor.id == consultor_id and normalizar(str(c.estado or '').strip() or 'Sin estado') == normalizar(estado)}
         ordered = sorted(casos.values(), key=lambda c:c.id, reverse=True)
         page_rows = ordered[(page-1)*size:page*size]
+        # Cargar el historial completo solo para los casos autorizados de la página del modal.
+        observaciones = dict(db.session.query(Caso.id, Caso.observaciones).filter(
+            Caso.id.in_([c.id for c in page_rows])
+        ).all()) if page_rows else {}
         groups, owners = {}, {}
         for caso in page_rows:
             cliente = indice.resolver_fila(caso)['cliente']
@@ -90,5 +94,7 @@ def registrar_casos_consultores(bp, permission_required, scope_fn):
                 metrics.update(horas_ejecutadas=None, porcentaje=None, horas_restantes=None, horas_excedidas=None)
             data.append(dict(id=caso.id, sd=caso.numero or '', rf=caso.caso_sm or '', asunto=caso.asunto or '',
                              estado=str(caso.estado or '').strip() or 'Sin estado', cliente=cliente.nombre_cliente if cliente else caso.sociedad or 'Sin cliente',
+                             observaciones=observaciones.get(caso.id) or '',
+                             ultima_observacion=ultima_observacion(observaciones.get(caso.id)),
                              cliente_sin_mapear=cliente is None, registros_ambiguos=ambiguos.get(caso.id,0), **metrics))
         return jsonify(data=data,total=len(ordered),page=page,page_size=size)
