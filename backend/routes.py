@@ -21774,6 +21774,51 @@ def _coe_rep_list_arg_any(*keys):
     return values
 
 
+def _coe_rep_filtrar_cliente_dashboard(query, values, columns):
+    """Usa la identidad del catálogo y las variantes históricas del cliente."""
+    values = values or []
+    if not values:
+        return query
+    include_empty = any(_coe_rep_is_empty_filter(v) for v in values)
+    selected = [str(v).strip() for v in values if not _coe_rep_is_empty_filter(v)]
+    conditions = []
+    if selected:
+        catalogo = Cliente.query.all()
+        selected_ids = set()
+        aliases = list(selected)
+        for value in selected:
+            normalized = _coe_dash_normalizar_cliente(value)
+            exactos = []
+            compatibles = []
+            for cliente in catalogo:
+                nombres = [getattr(cliente, attr, None) for attr in ('nombre_cliente', 'razon_social', 'alias')]
+                if any(normalized and normalized == _coe_dash_normalizar_cliente(n) for n in nombres if n):
+                    exactos.append(cliente)
+                elif any(_coe_dash_clientes_compatibles(value, n) for n in nombres if n):
+                    compatibles.append(cliente)
+            # Una coincidencia parcial solo resuelve identidad si es inequívoca.
+            resolved = exactos or (compatibles if len(compatibles) == 1 else [])
+            for cliente in resolved:
+                selected_ids.add(cliente.id)
+                aliases.extend(getattr(cliente, attr, None) for attr in ('nombre_cliente', 'razon_social', 'alias') if getattr(cliente, attr, None))
+        # Recuperar solo las variantes presentes en la consulta, no las filas completas.
+        variantes = {str(v) for row in query.with_entities(*columns).distinct().all() for v in row
+                     if v and any(_coe_dash_clientes_compatibles(v, alias) for alias in aliases)}
+        variantes.update(selected)
+        text_conditions = or_(*[column.in_(sorted(variantes)) for column in columns])
+        if selected_ids:
+            # Una asociación explícita a otro cliente prevalece sobre un texto parecido.
+            conditions.append(or_(
+                CoeSapFuncionalCalificacion.cliente_id.in_(sorted(selected_ids)),
+                and_(CoeSapFuncionalCalificacion.cliente_id.is_(None), text_conditions),
+            ))
+        else:
+            conditions.append(text_conditions)
+    if include_empty:
+        conditions.append(or_(*[_coe_rep_empty_condition(column) for column in columns]))
+    return query.filter(or_(*conditions)) if conditions else query
+
+
 def _coe_rep_apply_filters(query, include_period=True):
     if include_period:
         query = _coe_dashboard_apply_periodo(query)
@@ -21798,12 +21843,14 @@ def _coe_rep_apply_filters(query, include_period=True):
     q = (request.args.get("q") or "").strip()
 
     if sociedad:
-        query = _coe_rep_apply_values_any(query, [
+        query = _coe_rep_filtrar_cliente_dashboard(query, sociedad, [
             CoeSapFuncionalCalificacion.sociedad,
             CoeSapFuncionalCalificacion.cliente_asociado_nombre,
-        ], sociedad)
+        ])
 
-    query = _coe_rep_apply_values(query, CoeSapFuncionalCalificacion.cliente_asociado_nombre, cliente_asociado)
+    query = _coe_rep_filtrar_cliente_dashboard(query, cliente_asociado, [
+        CoeSapFuncionalCalificacion.cliente_asociado_nombre,
+    ])
     query = _coe_rep_apply_values(query, CoeSapFuncionalCalificacion.validar_cliente, validar_cliente)
     query = _coe_rep_apply_values(query, CoeSapFuncionalCalificacion.estado, estado)
     query = _coe_rep_apply_values(query, CoeSapFuncionalCalificacion.estado_principal, estado_principal)
@@ -21826,7 +21873,7 @@ def _coe_rep_apply_filters(query, include_period=True):
     # anio/mes ya se aplican en _coe_dashboard_apply_periodo para el dashboard.
     # Se conserva esta compatibilidad únicamente si el consumidor envía
     # modo_periodo=sin_filtro y quiere filtrar manualmente por año/mes.
-    if modo_periodo_actual in {"sin_filtro", "todos", "todo", "all"}:
+    if include_period and modo_periodo_actual in {"sin_filtro", "todos", "todo", "all"}:
         if anio:
             anios_int = []
             for value in anio:
@@ -23659,8 +23706,8 @@ def dashboard_clientes_coe_sap_funcional():
 
         # Estado general:
         # - Primer cargue: backlog completo, sin periodo ni filtros globales.
-        # - Después de pulsar Aplicar filtros: usa todos los filtros globales,
-        #   incluido el periodo seleccionado.
+        # - Después de Aplicar filtros: usa cliente, estados y demás filtros,
+        #   sin limitar la antigüedad de los casos activos.
         aplicar_filtros_backlog_raw = (
             request.args.get("aplicar_filtros_backlog")
             or request.args.get("aplicarFiltrosBacklog")
@@ -23673,7 +23720,7 @@ def dashboard_clientes_coe_sap_funcional():
         if aplicar_filtros_backlog:
             query_backlog_estado = _coe_rep_apply_filters(
                 base_query,
-                include_period=True,
+                include_period=False,
             )
         else:
             query_backlog_estado = base_query
@@ -23892,7 +23939,7 @@ def detalle_estado_dashboard_clientes_coe_sap_funcional():
         base_query = CoeSapFuncionalCalificacion.query
 
         if aplicar_filtros_backlog:
-            query = _coe_rep_apply_filters(base_query, include_period=True)
+            query = _coe_rep_apply_filters(base_query, include_period=False)
         else:
             query = base_query
 

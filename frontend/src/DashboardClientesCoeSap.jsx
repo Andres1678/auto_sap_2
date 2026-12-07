@@ -855,7 +855,7 @@ function EstadoGeneralRequerimientos({
         <h2>Estado general de requerimientos</h2>
         <p>
           {filtrosAplicados
-            ? "Backlog filtrado según los filtros globales aplicados. Solo incluye En curso y Pendiente de cliente."
+            ? "Backlog filtrado por cliente, estados y demás criterios, sin limitar la fecha de creación. El período se aplica a las métricas mensuales. Solo incluye En curso y Pendiente de cliente."
             : "Backlog completo sin filtros en el primer cargue. Solo incluye En curso y Pendiente de cliente."}
           {" "}Si el caso no tiene subestado, se muestra el estado principal. Selecciona una porción de la gráfica o su leyenda para ver los casos.
         </p>
