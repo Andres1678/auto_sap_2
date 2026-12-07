@@ -27733,3 +27733,8 @@ def recordatorio_capacidad_registros():
 # Backlog de evolutivos: usar los mismos permisos de Consolidación.
 from backend.backlog_evolutivos import registrar_rutas_backlog
 registrar_rutas_backlog(bp, permission_required)
+
+
+# Gráfico de casos por consultor: mismo alcance de permisos que Panel Gráfico.
+from backend.casos_consultores import registrar_casos_consultores
+registrar_casos_consultores(bp, permission_required, _scope_for_graficos)
