@@ -9,16 +9,24 @@ from backend.backlog_evolutivos_core import CERRADOS, texto, identidades, indice
 
 
 def _aliases(cliente):
-    return {texto(v) for v in (cliente.nombre_cliente, cliente.razon_social, cliente.alias) if texto(v)}
+    from backend.clientes_identidad import obtener_indice
+    aliases = {texto(v) for v in (cliente.nombre_cliente, cliente.razon_social, cliente.alias) if texto(v)}
+    # Resolver también los nombres históricos de los registros de horas.
+    from flask import g
+    if not hasattr(g, '_backlog_aliases_registros'):
+        indice = obtener_indice()
+        grupos = {}
+        for (nombre,) in db.session.query(Registro.cliente).distinct().all():
+            resolved = indice.resolver(nombre)['cliente']
+            if resolved is not None:
+                grupos.setdefault(resolved.id, set()).add(texto(nombre))
+        g._backlog_aliases_registros = grupos
+    return aliases | g._backlog_aliases_registros.get(cliente.id, set())
 
 
 def _cliente_casos(cliente):
-    aliases = _aliases(cliente)
-    return or_(Caso.cliente_id == cliente.id,
-               and_(Caso.cliente_id.is_(None), or_(
-                   func.upper(func.trim(Caso.cliente_asociado_nombre)).in_(aliases),
-                   and_(or_(Caso.cliente_asociado_nombre.is_(None), func.trim(Caso.cliente_asociado_nombre) == ''),
-                        func.upper(func.trim(Caso.sociedad)).in_(aliases)))))
+    from backend.clientes_identidad import condicion_casos_cliente
+    return condicion_casos_cliente(Caso, cliente.id)
 
 
 def _sql_clave(column):

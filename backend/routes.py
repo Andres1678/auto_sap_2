@@ -21775,48 +21775,40 @@ def _coe_rep_list_arg_any(*keys):
 
 
 def _coe_rep_filtrar_cliente_dashboard(query, values, columns):
-    """Usa la identidad del catálogo y las variantes históricas del cliente."""
     values = values or []
     if not values:
         return query
-    include_empty = any(_coe_rep_is_empty_filter(v) for v in values)
-    selected = [str(v).strip() for v in values if not _coe_rep_is_empty_filter(v)]
+    indice = _coe_cfg_indice_clientes()
+    selected_ids = set()
+    selected_names = set()
     conditions = []
-    if selected:
-        catalogo = Cliente.query.all()
-        selected_ids = set()
-        aliases = list(selected)
-        for value in selected:
-            normalized = _coe_dash_normalizar_cliente(value)
-            exactos = []
-            compatibles = []
-            for cliente in catalogo:
-                nombres = [getattr(cliente, attr, None) for attr in ('nombre_cliente', 'razon_social', 'alias')]
-                if any(normalized and normalized == _coe_dash_normalizar_cliente(n) for n in nombres if n):
-                    exactos.append(cliente)
-                elif any(_coe_dash_clientes_compatibles(value, n) for n in nombres if n):
-                    compatibles.append(cliente)
-            # Una coincidencia parcial solo resuelve identidad si es inequívoca.
-            resolved = exactos or (compatibles if len(compatibles) == 1 else [])
-            for cliente in resolved:
-                selected_ids.add(cliente.id)
-                aliases.extend(getattr(cliente, attr, None) for attr in ('nombre_cliente', 'razon_social', 'alias') if getattr(cliente, attr, None))
-        # Recuperar solo las variantes presentes en la consulta, no las filas completas.
-        variantes = {str(v) for row in query.with_entities(*columns).distinct().all() for v in row
-                     if v and any(_coe_dash_clientes_compatibles(v, alias) for alias in aliases)}
-        variantes.update(selected)
-        text_conditions = or_(*[column.in_(sorted(variantes)) for column in columns])
-        if selected_ids:
-            # Una asociación explícita a otro cliente prevalece sobre un texto parecido.
-            conditions.append(or_(
-                CoeSapFuncionalCalificacion.cliente_id.in_(sorted(selected_ids)),
-                and_(CoeSapFuncionalCalificacion.cliente_id.is_(None), text_conditions),
-            ))
-        else:
-            conditions.append(text_conditions)
-    if include_empty:
-        conditions.append(or_(*[_coe_rep_empty_condition(column) for column in columns]))
-    return query.filter(or_(*conditions)) if conditions else query
+    for value in values:
+        if _coe_rep_is_empty_filter(value):
+            conditions.append(or_(*[_coe_rep_empty_condition(column) for column in columns]))
+            continue
+        result = indice.resolver(value)
+        if result['cliente'] is not None:
+            selected_ids.add(result['cliente'].id)
+        selected_names.add(_coe_cfg_norm(value))
+    if selected_ids:
+        conditions.append(CoeSapFuncionalCalificacion.cliente_id.in_(sorted(selected_ids)))
+    # Compatibilidad de lectura antes de aplicar el mapeo persistente.
+    legacy_ids = []
+    legacy = query.with_entities(
+        CoeSapFuncionalCalificacion.id,
+        CoeSapFuncionalCalificacion.cliente_id,
+        CoeSapFuncionalCalificacion.cliente_asociado_nombre,
+        CoeSapFuncionalCalificacion.sociedad,
+    ).filter(CoeSapFuncionalCalificacion.cliente_id.is_(None)).yield_per(500)
+    for row in legacy:
+        result = indice.resolver_fila(row)
+        if result['cliente'] is not None and result['cliente'].id in selected_ids:
+            legacy_ids.append(row.id)
+        elif not selected_ids and any(_coe_cfg_norm(getattr(row, col.key, None)) in selected_names for col in columns):
+            legacy_ids.append(row.id)
+    if legacy_ids:
+        conditions.append(CoeSapFuncionalCalificacion.id.in_(legacy_ids))
+    return query.filter(or_(*conditions)) if conditions else query.filter(text('1=0'))
 
 
 def _coe_rep_apply_filters(query, include_period=True):
@@ -21971,8 +21963,8 @@ def _coe_rep_distinct_options(base_query):
     )
 
     return {
-        "sociedad": distinct_column(CoeSapFuncionalCalificacion.sociedad),
-        "clienteAsociadoNombre": distinct_column(CoeSapFuncionalCalificacion.cliente_asociado_nombre),
+        "sociedad": [c.nombre_cliente for c in Cliente.query.order_by(Cliente.nombre_cliente.asc()).all()],
+        "clienteAsociadoNombre": [c.nombre_cliente for c in Cliente.query.order_by(Cliente.nombre_cliente.asc()).all()],
         "validarCliente": distinct_column(CoeSapFuncionalCalificacion.validar_cliente),
         "estado": distinct_column(CoeSapFuncionalCalificacion.estado),
         "estadoPrincipal": distinct_column(CoeSapFuncionalCalificacion.estado_principal),
@@ -23216,11 +23208,10 @@ def _coe_rep_apply_graficas_mensuales_sociedad(query):
     )
 
     if sociedades:
-        query = _coe_rep_apply_values(
-            query,
+        query = _coe_rep_filtrar_cliente_dashboard(query, sociedades, [
             CoeSapFuncionalCalificacion.sociedad,
-            sociedades,
-        )
+            CoeSapFuncionalCalificacion.cliente_asociado_nombre,
+        ])
 
     estados = _coe_rep_list_arg_any(
         "graficas_estado", "graficasEstado", "grafica_estado", "graficaEstado"
@@ -25367,35 +25358,13 @@ def _coe_cfg_estado_texto_original(row):
     )
 
 
+def _coe_cfg_indice_clientes():
+    from backend.clientes_identidad import obtener_indice
+    return obtener_indice()
+
+
 def _coe_cfg_find_cliente_by_nombre(nombre):
-    nombre_norm = _coe_cfg_norm(nombre)
-    if not nombre_norm:
-        return None
-
-    # 1) Los alias manuales son la fuente de mayor prioridad. A diferencia de
-    # actualizar casos directamente, esta regla no se pierde al reclasificar.
-    alias = CoeSapFuncionalCatalogo.query.filter(
-        CoeSapFuncionalCatalogo.tipo == COE_TIPO_CLIENTE_ALIAS,
-        CoeSapFuncionalCatalogo.valor_normalizado == nombre_norm,
-        CoeSapFuncionalCatalogo.activo == True,
-    ).first()
-    if alias:
-        cliente_id = _coe_cfg_safe_int(alias.extra_1)
-        cliente = Cliente.query.get(cliente_id) if cliente_id else None
-        if cliente:
-            return cliente
-
-    clientes = Cliente.query.order_by(Cliente.nombre_cliente.asc()).all()
-
-    # 2) Coincidencia exacta normalizada.
-    for cliente in clientes:
-        if _coe_cfg_norm(getattr(cliente, "nombre_cliente", None)) == nombre_norm:
-            return cliente
-
-    # No se usa coincidencia por texto contenido: nombres cortos como SAP,
-    # JGB, AIRE o CLARO podrían asociarse al cliente equivocado. Esos casos
-    # deben resolverse creando un alias desde la pantalla de configuración.
-    return None
+    return _coe_cfg_indice_clientes().resolver(nombre)['cliente']
 
 
 def _coe_cfg_find_estado_principal_by_id(estado_id):
@@ -25673,19 +25642,17 @@ def _coe_cfg_aplicar_subestado_catalogo(row, subestado, usuario=None, observacio
 
 
 def _coe_cfg_clasificar_cliente(row):
-    sociedad = _coe_cfg_str(getattr(row, "sociedad", None))
-    cliente = _coe_cfg_find_cliente_by_nombre(sociedad)
-
-    if cliente:
-        _coe_cfg_set_if_exists(row, "cliente_id", cliente.id)
-        _coe_cfg_set_if_exists(row, "cliente_asociado_nombre", cliente.nombre_cliente)
-        _coe_cfg_set_if_exists(row, "validar_cliente", "OK")
-        return "OK"
-
-    _coe_cfg_set_if_exists(row, "cliente_id", None)
-    _coe_cfg_set_if_exists(row, "cliente_asociado_nombre", None)
-    _coe_cfg_set_if_exists(row, "validar_cliente", "VALIDAR" if sociedad else "SIN SOCIEDAD")
-    return "VALIDAR" if sociedad else "SIN SOCIEDAD"
+    result = _coe_cfg_indice_clientes().resolver_fila(row)
+    cliente = result['cliente']
+    if cliente is not None:
+        _coe_cfg_set_if_exists(row, 'cliente_id', cliente.id)
+        _coe_cfg_set_if_exists(row, 'cliente_asociado_nombre', cliente.nombre_cliente)
+        _coe_cfg_set_if_exists(row, 'validar_cliente', 'OK')
+        return 'OK'
+    # No borrar nombres ni asociaciones: conservar evidencia para revisión manual.
+    estado = 'VALIDAR' if getattr(row, 'sociedad', None) or getattr(row, 'cliente_asociado_nombre', None) else 'SIN SOCIEDAD'
+    _coe_cfg_set_if_exists(row, 'validar_cliente', estado)
+    return estado
 
 
 def _coe_cfg_clasificar_estado(row):
@@ -26253,6 +26220,13 @@ def coe_config_asociar_clientes():
 
         actualizados = 0
         pendientes = 0
+
+        if modo == 'preview':
+            from backend.clientes_identidad import resumen_mapeo
+            report = resumen_mapeo(CoeSapFuncionalCalificacion.query.yield_per(500), _coe_cfg_indice_clientes())
+            return jsonify(report), 200
+        if modo not in {'auto', 'manual'}:
+            return jsonify({'mensaje': 'Modo de asociación inválido.'}), 400
 
         if modo == "manual":
             sociedad = _coe_cfg_str(data.get("sociedad"))

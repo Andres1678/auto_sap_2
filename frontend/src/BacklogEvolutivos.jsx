@@ -1,3 +1,4 @@
+import Swal from "sweetalert2";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { jfetch } from './lib/api';
@@ -68,6 +69,7 @@ export default function BacklogEvolutivos() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [mapping, setMapping] = useState(false);
   const [edit, setEdit] = useState(null);
   const sequence = useRef(0);
   const controller = useRef(null);
@@ -97,10 +99,28 @@ export default function BacklogEvolutivos() {
   const pending = applied && JSON.stringify(draft) !== JSON.stringify(applied);
   const apply = (event) => { event.preventDefault(); setNotice(''); setApplied({ ...draft }); load(draft); };
   const clear = () => { sequence.current += 1; controller.current?.abort(); setDraft({ ...EMPTY }); setApplied(null); setResult(null); setError(''); setNotice(''); setLoading(false); };
+  const mapearClientes = async () => {
+    if (mapping) return;
+    setMapping(true);
+    try {
+      const endpoint = '/coe-sap-funcional/config/asociar-clientes';
+      const options = (modo) => ({ method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ modo }) });
+      const preview = await jsonResponse(await jfetch(endpoint, options('preview')));
+      const decision = await Swal.fire({ icon: 'info', title: 'Mapeo general de clientes',
+        text: `${preview.asociables} casos se pueden asociar; ${preview.ya_asociados} ya están asociados. Quedan ${preview.pendientes} pendientes de revisión (${preview.ambiguos} ambiguos). Se utilizará el catálogo oficial y se conservarán las asociaciones existentes.`,
+        showCancelButton: true, confirmButtonText: 'Aplicar mapeo', cancelButtonText: 'Cancelar' });
+      if (!decision.isConfirmed) return;
+      const response = await jsonResponse(await jfetch(endpoint, options('auto')));
+      setNotice(`Mapeo aplicado. ${response.actualizados} casos asociados y ${response.pendientes} pendientes de revisión.`);
+      if (applied) await load(applied, 1);
+    } catch (e) { setError(e.message); }
+    finally { setMapping(false); }
+  };
   const saved = () => { setEdit(null); setNotice('Planificación guardada.'); load(applied, result?.page || 1); };
   const resumen = result?.resumen_pagina;
   return <main className="bev-page">
     <header className="bev-hero"><div><span className="bev-eyebrow">COE SAP · Seguimiento por cliente</span><h1>Backlog de evolutivos</h1><p>Casos, planificación y consumo de horas en un solo lugar.</p></div>
+      {canEdit && <button type="button" className="bev-button secondary" disabled={mapping} onClick={mapearClientes}>{mapping ? 'Mapeando…' : 'Mapear clientes'}</button>}
       <Link className="bev-button secondary" to="/coe-sap-funcional/calificacion">Ir a Consolidación ↗</Link></header>
     <form className="bev-filters" onSubmit={apply}>
       <label>Cliente del caso<select required name="cliente_id" value={draft.cliente_id} onChange={change}><option value="">Selecciona un cliente</option>{catalogos.clientes.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select></label>
