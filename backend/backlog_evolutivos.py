@@ -2,7 +2,7 @@
 from datetime import datetime
 from decimal import Decimal
 from flask import request, jsonify, g, current_app
-from sqlalchemy import func, or_, and_
+from sqlalchemy import func, or_, and_, case
 from sqlalchemy.exc import IntegrityError
 from backend.models import db, Cliente, Registro, CoeSapFuncionalCalificacion as Caso, CoeSapBacklogEvolutivo as Backlog
 from backend.backlog_evolutivos_core import CERRADOS, texto, identidades, indice_casos, resolver_registro, metricas
@@ -101,6 +101,22 @@ def _serializar(caso, config, cliente, horas, ambiguos, nombres):
                 **metricas(caso.total_horas_estimadas, horas))
 
 
+def _lista_parametro(nombre, ids=False):
+    values = request.args.getlist(nombre) or request.args.getlist(nombre + '[]')
+    if ids:
+        values = [part.strip() for value in values for part in str(value).split(',')]
+    else:
+        values = [str(value).strip() for value in values]
+    values = list(dict.fromkeys(value for value in values if value))
+    if len(values) > 250:
+        raise ValueError('Selecciona como máximo 250 valores por filtro.')
+    if ids:
+        if any(not value.isdigit() or int(value) <= 0 for value in values):
+            raise ValueError('Los identificadores de cliente deben ser enteros positivos.')
+        return list(dict.fromkeys(int(value) for value in values))
+    return values
+
+
 def registrar_rutas_backlog(bp, permission_required):
     @bp.route('/coe-sap-funcional/backlog/catalogos', methods=['GET'])
     @permission_required('BASE_REGISTRO_VER')
@@ -115,33 +131,50 @@ def registrar_rutas_backlog(bp, permission_required):
     @permission_required('BASE_REGISTRO_VER')
     def backlog_evolutivos_listar():
         try:
-            cliente_id = int(request.args.get('cliente_id', ''))
+            cliente_ids = _lista_parametro('cliente_id', ids=True)
+            responsables = _lista_parametro('responsable_cliente_id', ids=True)
+            estados = _lista_parametro('estado')
             page = max(1, int(request.args.get('page', '1')))
             page_size = min(100, max(1, int(request.args.get('page_size', '50'))))
-            responsable = request.args.get('responsable_cliente_id', '')
-            responsable = int(responsable) if responsable else None
-        except (TypeError, ValueError):
-            return jsonify(mensaje='Selecciona un cliente y parámetros de paginación válidos.'), 400
-        cliente = db.session.get(Cliente, cliente_id)
-        if cliente is None:
-            return jsonify(mensaje='Cliente no encontrado.'), 404
-        query = db.session.query(Caso, Backlog).outerjoin(Backlog, Backlog.calificacion_id == Caso.id).filter(_cliente_casos(cliente))
+            if not cliente_ids:
+                raise ValueError('Selecciona al menos un cliente.')
+        except (TypeError, ValueError) as error:
+            return jsonify(mensaje=str(error)), 400
+        catalogo = Cliente.query.all()
+        clientes = {c.id: c for c in catalogo}
+        if any(cid not in clientes for cid in cliente_ids + responsables):
+            return jsonify(mensaje='Uno de los clientes seleccionados no existe.'), 404
+        from backend.clientes_identidad import obtener_indice
+        indice = obtener_indice()
+        condiciones = [(cid, _cliente_casos(clientes[cid])) for cid in cliente_ids]
+        query = db.session.query(Caso, Backlog).outerjoin(Backlog, Backlog.calificacion_id == Caso.id).filter(or_(*[cond for _, cond in condiciones]))
         if request.args.get('activos', '1') != '0':
             query = query.filter(or_(Caso.estado.is_(None), ~func.upper(func.trim(Caso.estado)).in_(CERRADOS)))
-        estado = str(request.args.get('estado') or '').strip()
-        if estado:
-            query = query.filter(Caso.estado == estado)
-        if responsable is not None:
-            query = query.filter(func.coalesce(Backlog.responsable_cliente_id, cliente.id) == responsable)
+        if estados:
+            query = query.filter(Caso.estado.in_(estados))
+        if responsables:
+            # El responsable por defecto es el cliente de cada caso, también para históricos sin vínculo.
+            cliente_efectivo = case(*[(cond, cid) for cid, cond in condiciones], else_=Caso.cliente_id)
+            query = query.filter(func.coalesce(Backlog.responsable_cliente_id, cliente_efectivo).in_(responsables))
         search = str(request.args.get('q') or '').strip()[:120]
         if search:
             query = query.filter(or_(*[col.contains(search, autoescape=True) for col in (Caso.numero, Caso.caso_sm, Caso.asunto, Caso.observaciones)]))
         total = query.count()
         rows = query.order_by(Caso.id.desc()).offset((page - 1) * page_size).limit(page_size).all()
-        cases = [row[0] for row in rows]
-        horas, ambiguos = _ejecutadas(cliente, cases)
-        nombres = {c.id: c.nombre_cliente for c in Cliente.query.all()}
-        data = [_serializar(caso, config, cliente, horas[caso.id], ambiguos[caso.id], nombres) for caso, config in rows]
+        grupos = {}
+        propietarios = {}
+        for caso, config in rows:
+            cliente_resuelto = indice.resolver_fila(caso)['cliente']
+            # Cada fila pertenece a un único cliente del catálogo.
+            propietarios[caso.id] = cliente_resuelto
+            grupos.setdefault(cliente_resuelto.id, []).append(caso)
+        horas, ambiguos = {}, {}
+        for cid, cases in grupos.items():
+            totales_grupo, ambiguos_grupo = _ejecutadas(clientes[cid], cases)
+            horas.update(totales_grupo)
+            ambiguos.update(ambiguos_grupo)
+        nombres = {c.id: c.nombre_cliente for c in catalogo}
+        data = [_serializar(caso, config, propietarios[caso.id], horas[caso.id], ambiguos[caso.id], nombres) for caso, config in rows]
         return jsonify(data=data, total=total, page=page, page_size=page_size,
                        resumen_pagina={'casos': len(data),
                            'horas_estimadas': round(sum(r['horas_estimadas'] or 0 for r in data), 2),
