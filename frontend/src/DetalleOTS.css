@@ -159,7 +159,8 @@
 
 .dots-table-scroll {
   width: 100%;
-  max-height: 265px;
+  max-height: 360px;
+  max-height: min(440px, 60vh);
   overflow: auto;
   border: 1px solid var(--gray-border);
   border-radius: 10px;
@@ -218,8 +219,8 @@
   background: #ffffff;
   border-right: 1px solid var(--gray-border-2);
   border-bottom: 1px solid var(--gray-border-2);
-  padding: 8px 10px;
-  vertical-align: middle;
+  padding: 11px 12px;
+  vertical-align: top;
   color: #111827;
   font-weight: 600;
   line-height: 1.25;
@@ -236,8 +237,8 @@
   background: #eff6ff;
 }
 
-.dots-table th:nth-child(1),
-.dots-table td:nth-child(1) {
+/* Clases semánticas: funcionan tanto con fecha como sin esa columna. */
+.dots-table .dots-col-date {
   width: 125px;
   min-width: 125px;
   max-width: 125px;
@@ -245,63 +246,78 @@
   font-weight: 900;
 }
 
-.dots-table th:nth-child(2),
-.dots-table td:nth-child(2) {
+.dots-table .dots-col-client {
   width: 245px;
   min-width: 245px;
   max-width: 245px;
   font-weight: 900;
 }
 
-.dots-table th:nth-child(3),
-.dots-table td:nth-child(3) {
-  width: 420px;
-  min-width: 420px;
-  max-width: 420px;
+.dots-table .dots-col-service {
+  width: 480px;
+  min-width: 480px;
+  max-width: 480px;
 }
 
-.dots-table th:nth-child(4),
-.dots-table td:nth-child(4) {
+/* Servicio muestra todo el contenido: sin elipsis, recortes ni altura máxima. */
+.dots-table tbody td.dots-col-service {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.6;
+  text-align: left;
+}
+
+.dots-service-text {
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+.dots-table .dots-col-ot {
   width: 130px;
   min-width: 130px;
   max-width: 130px;
   text-align: center;
 }
 
-.dots-table th:nth-child(5),
-.dots-table td:nth-child(5),
-.dots-table th:nth-child(6),
-.dots-table td:nth-child(6) {
+.dots-table .dots-col-link,
+.dots-table .dots-col-currency {
   width: 120px;
   min-width: 120px;
   max-width: 120px;
   text-align: center;
 }
 
-.dots-table th:nth-child(7),
-.dots-table td:nth-child(7),
-.dots-table th:nth-child(8),
-.dots-table td:nth-child(8) {
+.dots-table .dots-col-money {
   width: 150px;
   min-width: 150px;
   max-width: 150px;
   text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
-.dots-table th:nth-child(9),
-.dots-table td:nth-child(9) {
+.dots-table .dots-col-normalized {
   width: 190px;
   min-width: 190px;
   max-width: 190px;
   text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
-.dots-table th:nth-child(10),
-.dots-table td:nth-child(10) {
+.dots-table .dots-col-quantity {
   width: 105px;
   min-width: 105px;
   max-width: 105px;
   text-align: center;
+}
+
+.dots-table-scroll:focus-visible {
+  outline: 3px solid #93c5fd;
+  outline-offset: 3px;
 }
 
 .dots-empty {

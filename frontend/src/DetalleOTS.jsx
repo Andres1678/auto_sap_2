@@ -1230,20 +1230,20 @@ function DetalleTable({ title, rows, firstColumn, showDate, onExport }) {
         </button>
       </div>
 
-      <div className="dots-table-scroll">
+      <div className="dots-table-scroll" tabIndex={0} role="region" aria-label={`Tabla ${title}, desplazamiento horizontal y vertical`}>
         <table className="dots-table">
           <thead>
             <tr>
-              {showDate && <th>{firstColumn}</th>}
-              <th>NOMBRE CLIENTE</th>
-              <th>SERVICIO</th>
-              <th>No OT</th>
-              <th>ID ENLACE</th>
-              <th>TIPO DE MONEDA</th>
-              <th>Suma de OTC</th>
-              <th>Suma de MRC</th>
-              <th>Suma de MRC Normalizado</th>
-              <th>CANTIDAD</th>
+              {showDate && <th scope="col" className="dots-col-date">{firstColumn}</th>}
+              <th scope="col" className="dots-col-client">NOMBRE CLIENTE</th>
+              <th scope="col" className="dots-col-service">SERVICIO</th>
+              <th scope="col" className="dots-col-ot">No OT</th>
+              <th scope="col" className="dots-col-link">ID ENLACE</th>
+              <th scope="col" className="dots-col-currency">TIPO DE MONEDA</th>
+              <th scope="col" className="dots-col-money">Suma de OTC</th>
+              <th scope="col" className="dots-col-money">Suma de MRC</th>
+              <th scope="col" className="dots-col-normalized">Suma de MRC Normalizado</th>
+              <th scope="col" className="dots-col-quantity">CANTIDAD</th>
             </tr>
           </thead>
 
@@ -1251,16 +1251,18 @@ function DetalleTable({ title, rows, firstColumn, showDate, onExport }) {
             {rows.length ? (
               rows.map((row, index) => (
                 <tr key={`${title}-${index}`}>
-                  {showDate && <td title={row.fecha}>{row.fecha}</td>}
-                  <td title={row.nombreCliente}>{row.nombreCliente}</td>
-                  <td title={row.servicio}>{row.servicio}</td>
-                  <td title={row.noOT}>{row.noOT}</td>
-                  <td title={row.idEnlace}>{row.idEnlace}</td>
-                  <td title={row.tipoMoneda}>{row.tipoMoneda}</td>
-                  <td title={fmtMoney(row.otc)}>{fmtMoney(row.otc)}</td>
-                  <td title={fmtMoney(row.mrc)}>{fmtMoney(row.mrc)}</td>
-                  <td title={fmtMoney(row.mrcNormalizado)}>{fmtMoney(row.mrcNormalizado)}</td>
-                  <td title={String(row.cantidad)}>{row.cantidad}</td>
+                  {showDate && <td className="dots-col-date" title={row.fecha}>{row.fecha}</td>}
+                  <td className="dots-col-client" title={row.nombreCliente}>{row.nombreCliente}</td>
+                  <td className="dots-col-service" title={row.servicio}>
+                    <span className="dots-service-text">{row.servicio}</span>
+                  </td>
+                  <td className="dots-col-ot" title={row.noOT}>{row.noOT}</td>
+                  <td className="dots-col-link" title={row.idEnlace}>{row.idEnlace}</td>
+                  <td className="dots-col-currency" title={row.tipoMoneda}>{row.tipoMoneda}</td>
+                  <td className="dots-col-money" title={fmtMoney(row.otc)}>{fmtMoney(row.otc)}</td>
+                  <td className="dots-col-money" title={fmtMoney(row.mrc)}>{fmtMoney(row.mrc)}</td>
+                  <td className="dots-col-normalized" title={fmtMoney(row.mrcNormalizado)}>{fmtMoney(row.mrcNormalizado)}</td>
+                  <td className="dots-col-quantity" title={String(row.cantidad)}>{row.cantidad}</td>
                 </tr>
               ))
             ) : (
