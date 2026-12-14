@@ -16065,9 +16065,19 @@ def _coe_plantilla_mapear(row, columnas, obj, proindesa):
         else:
             valor = str(valor).strip()
         salida[campo] = valor
-    if salida['COMPAÑÍA'] is None and proindesa:
-        # La plantilla entregada identifica esta fuente como PROINDESA SAS.
-        salida['COMPAÑÍA'] = 'PROINDESA SAS'
+    # El formato del archivo no determina su cliente. Tomar el primer valor
+    # presente por prioridad. La Sociedad original (última columna homónima)
+    # prima sobre SOCIEDAD auxiliar; si está vacía se usa la otra.
+    if salida['COMPAÑÍA'] is None:
+        for aliases_cliente in (('COMPAÑÍA', 'COMPANIA', 'CLIENTE'), ('SOCIEDAD',)):
+            aceptados = {_coe_norm_col(nombre) for nombre in aliases_cliente}
+            valores = [valor for nombre, valor in row.items()
+                       if _coe_norm_col(nombre) in aceptados and not _coe_import_vacio(valor)]
+            if valores:
+                salida['COMPAÑÍA'] = _coe_parse_str(valores[-1] if aliases_cliente == ('SOCIEDAD',) else valores[0])
+                break
+        if salida['COMPAÑÍA'] is None and not _coe_import_vacio(obj.get('compania')):
+            salida['COMPAÑÍA'] = obj['compania']
     salida['NUMERO'] = obj['numero']
     salida['ASUNTO'] = obj.get('titulo')
     salida['ASIGNADO A'] = obj.get('asignado_a')
@@ -16163,7 +16173,7 @@ def _leer_archivo_coe_sap_funcional(file):
             if not obj.get('numero'):
                 obj['numero'] = ''
             # Tiquete externo no equivale al número nativo. Mantenerlo como referencia.
-            obj['_fuente'] = str(row.get(columnas.get('FUENTE', '')) or ('PROINDESA' if proindesa else 'SM'))
+            obj['_fuente'] = str(row.get(columnas.get('FUENTE', '')) or 'EXCEL')
             obj['_archivo'] = file.filename
             obj['_hoja'] = hoja
             obj['_fila'] = fila
