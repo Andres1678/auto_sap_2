@@ -16096,7 +16096,8 @@ def _coe_plantilla_a_modelo(plantilla):
         elif campo in COE_PLANTILLA_BOOLEANOS:
             valor = _coe_parse_bool(valor)
         elif _coe_import_vacio(valor):
-            valor = None
+            # numero puede ser NOT NULL en instalaciones existentes: vacío es válido.
+            valor = '' if campo == 'numero' else None
         elif not isinstance(valor, str):
             valor = str(valor)
         if valor is not None and campo in COE_PLANTILLA_LIMITES and len(str(valor)) > COE_PLANTILLA_LIMITES[campo]:
@@ -16157,8 +16158,10 @@ def _leer_archivo_coe_sap_funcional(file):
                 if value is not None and campo in limites and len(str(value)) > limites[campo]:
                     raise ValueError(f'{file.filename} / {hoja}, fila {fila}: {col} excede {limites[campo]} caracteres; no se truncó el dato.')
                 obj[campo] = value
+            # Cada fila es independiente; Número/ID puede estar vacío.
+            # Guardar vacío sin generar ni copiar un identificador de otro caso.
             if not obj.get('numero'):
-                raise ValueError(f'{file.filename} / {hoja}, fila {fila}: Número/ID de la solicitud vacío.')
+                obj['numero'] = ''
             # Tiquete externo no equivale al número nativo. Mantenerlo como referencia.
             obj['_fuente'] = str(row.get(columnas.get('FUENTE', '')) or ('PROINDESA' if proindesa else 'SM'))
             obj['_archivo'] = file.filename
