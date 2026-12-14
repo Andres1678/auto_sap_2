@@ -16610,14 +16610,7 @@ def _calificacion_recalcular(campos):
     if campos.get("numero"):
         campos["sistema"] = str(campos.get("numero") or "")[:2]
 
-    if fecha_asignacion:
-        campos["dia_creacion"] = fecha_asignacion.day
-        campos["mes_creacion"] = fecha_asignacion.month
-        campos["anio_creacion"] = fecha_asignacion.year
-    else:
-        campos["dia_creacion"] = None
-        campos["mes_creacion"] = None
-        campos["anio_creacion"] = None
+    campos.update(_calificacion_partes_fechas(campos.get))
 
     if fecha_finalizacion_cierre:
         campos["dia_cierre"] = fecha_finalizacion_cierre.day
@@ -16695,6 +16688,28 @@ def _calificacion_dias_estimacion_actual(r):
         inicio + timedelta(days=1),
         getattr(r, "fecha_estimacion", None) or datetime.utcnow()
     )
+
+
+CALIFICACION_DESGLOSE_FECHAS = (
+    ('fecha_asignacion', ('dia_creacion', 'mes_creacion', 'anio_creacion')),
+    ('fecha_finalizacion_cierre', ('dia_cierre', 'mes_cierre', 'anio_cierre')),
+    ('fecha_estimacion', ('dia_estimacion', 'mes_estimacion', 'anio_estimacion')),
+    ('fecha_aprobacion_estimacion', ('dia_aprobacion', 'mes_aprobado_estimacion', 'anio_aprobado_estimacion')),
+)
+
+
+def _calificacion_partes_fechas(getter):
+    partes = {}
+    for source, targets in CALIFICACION_DESGLOSE_FECHAS:
+        try:
+            fecha = _coe107_fecha(getter(source))
+        except (ValueError, TypeError, OverflowError):
+            fecha = None
+        values = (fecha.day, fecha.month, fecha.year) if fecha else (None, None, None)
+        partes.update(zip(targets, values))
+    return partes
+
+
 
 
 def _calificacion_to_dict(r):
@@ -17754,21 +17769,41 @@ def _coe107_horas(value, formato='', epoch=None):
 
 
 def _coe107_fecha(value, epoch=None):
+    """Fechas Excel nativas/seriales, ISO o texto día/mes/año, sin adivinar fechas inválidas."""
     from openpyxl.utils.datetime import from_excel
-    if value is None or str(value).strip() == '':
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return value.replace(tzinfo=None)
+    if isinstance(value, date):
+        return datetime.combine(value, time.min)
+    raw = re.sub(r'\s+', ' ', str(value).replace('\u00a0', ' ')).strip()
+    if raw.upper() in ('', 'NO APLICA', 'N/A', 'NA', 'NAN', 'NAT', 'NONE', 'NULL'):
         return None
     if isinstance(value, time):
         raise ValueError('Contiene solo una hora; falta la fecha')
-    if isinstance(value, (int, float)) or re.fullmatch(r'\d{4,5}(?:[.,]\d+)?', str(value).strip()):
-        serial = float(str(value).replace(',', '.'))
+    if isinstance(value, (int, float)) or re.fullmatch(r'\d{4,5}(?:[.,]\d+)?', raw):
+        serial = float(raw.replace(',', '.'))
         if not 1 <= serial <= 100000:
             raise ValueError('Serial de fecha fuera de rango')
         result = from_excel(serial, epoch=epoch) if epoch is not None else from_excel(serial)
-    else:
-        result = _calificacion_fecha(value)
-    if result is None or not isinstance(result, datetime):
-        raise ValueError('Fecha no reconocida')
-    return result
+        if not isinstance(result, datetime):
+            raise ValueError('Falta la fecha completa')
+        return result
+    if re.match(r'^\d{4}-\d{2}-\d{2}(?:$|[ T])', raw):
+        try:
+            return datetime.fromisoformat(raw.replace('Z', '+00:00')).replace(tzinfo=None)
+        except ValueError:
+            raise ValueError('Fecha ISO inválida')
+    raw = re.sub(r'(?i)\b([ap])\s*\.?\s*m\.?$', lambda m: m.group(1).upper() + 'M', raw).strip()
+    # Todos los textos con barra o guion se interpretan día/mes/año.
+    for fmt in ('%d/%m/%Y', '%d/%m/%y', '%d-%m-%Y', '%d-%m-%y'):
+        for suffix in ('', ' %H:%M', ' %H:%M:%S', ' %I:%M %p', ' %I:%M:%S %p'):
+            try:
+                return datetime.strptime(raw, fmt + suffix)
+            except ValueError:
+                pass
+    raise ValueError('Fecha inválida: use día/mes/año, ISO o una fecha nativa de Excel')
 
 
 def _coe107_preparar_fila(row, formatos, epoch):
@@ -17816,7 +17851,7 @@ def _coe107_aplicar(record, rows):
     # Una fila por caso, movimientos independientes por cada fila de horas y fecha.
     for col in COE107_COLUMNAS:
         field = col['field']
-        if field in ('numero', 'caso_sm') or field in hour_fields:
+        if field in ('numero', 'caso_sm') or field in {target for _, targets in CALIFICACION_DESGLOSE_FECHAS for target in targets} or field in hour_fields:
             continue
         values = [r['_coe107_tipos'].get(field) for r in rows]
         value = next((v for v in reversed(values) if v is not None), None)
@@ -17831,6 +17866,10 @@ def _coe107_aplicar(record, rows):
     record.excel_incidencias_json = json.dumps([
         issue for r in rows for issue in r['_coe107_incidencias']
     ], ensure_ascii=False)
+
+    # Las doce columnas son fórmulas: el Excel no puede sustituirlas.
+    for field, value in _calificacion_partes_fechas(lambda field: getattr(record, field, None)).items():
+        setattr(record, field, value)
 
 
 def _coe107_incidencias(record):
@@ -17863,6 +17902,13 @@ def _coe107_serializar(record, resultado):
     for col in COE107_COLUMNAS:
         if col['field'] in by_field and not getattr(record, col['field'], None):
             resultado[col['key']] = by_field[col['field']]
+    # Recalcular también al consultar: corrige la vista aun con columnas guardadas desactualizadas.
+    partes = _calificacion_partes_fechas(lambda field: getattr(record, field, None))
+    for col in COE107_COLUMNAS:
+        if col['field'] in partes:
+            resultado[col['key']] = partes[col['field']]
+    # Las incidencias originales siguen guardadas como auditoría; los derivados ya no son entradas.
+    resultado['incidenciasExcel'] = [issue for issue in issues if issue.get('campo') not in partes]
     return resultado
 
 
@@ -17904,6 +17950,17 @@ def _leer_excel_historico_calificacion(file):
 
     filas_celdas = list(ws.iter_rows())
     filas = [[c.value for c in fila] for fila in filas_celdas]
+    # Una fórmula sin resultado guardado no debe convertirse silenciosamente en vacío.
+    # Si tiene resultado, conservar el valor calculado de Excel.
+    wb_formulas = load_workbook(BytesIO(contenido), data_only=False, read_only=True)
+    try:
+        ws_formulas = wb_formulas[ws.title]
+        for row_idx, formula_row in enumerate(ws_formulas.iter_rows()):
+            for col_idx, cell in enumerate(formula_row):
+                if cell.data_type == 'f' and filas[row_idx][col_idx] is None:
+                    filas[row_idx][col_idx] = cell.value
+    finally:
+        wb_formulas.close()
 
     if not filas:
         raise ValueError("El archivo no tiene información.")
@@ -18670,14 +18727,8 @@ def _coe_ext_recalcular_row(row):
     fecha_resolucion = getattr(row, "fecha_resolucion", None)
     fecha_cierre = getattr(row, "fecha_finalizacion_cierre", None)
 
-    if fecha_asignacion:
-        row.dia_creacion = fecha_asignacion.day
-        row.mes_creacion = fecha_asignacion.month
-        row.anio_creacion = fecha_asignacion.year
-    else:
-        row.dia_creacion = None
-        row.mes_creacion = None
-        row.anio_creacion = None
+    for field, value in _calificacion_partes_fechas(lambda field: getattr(row, field, None)).items():
+        setattr(row, field, value)
 
     if fecha_cierre:
         row.dia_cierre = fecha_cierre.day

@@ -1153,6 +1153,12 @@ function dateText107(value) {
   return match[3] + "/" + match[2] + "/" + match[1] + (match[4] ? " " + match[4] + ":" + (match[5] || "00") : "");
 }
 
+function integerText107(value) {
+  if (value === null || value === undefined || value === "") return "—";
+  const n = Number(value);
+  return Number.isFinite(n) && Number.isInteger(n) ? String(n) : "Sin dato";
+}
+
 function numberText(value) {
   if (value === null || value === undefined || value === "") return "—";
   const n = Number(value);
@@ -3054,6 +3060,7 @@ export default function CalificacionCoeSapFuncional() {
     }
     if (col.format === "hours") return durationText107(value);
     if (col.format === "date") return dateText107(value);
+    if (col.format === "integer") return integerText107(value);
 
     if (col.key === "observaciones") {
       return renderObservaciones(value);
