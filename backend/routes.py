@@ -20645,48 +20645,131 @@ def _coe_ext_upsert_calificacion(numero, usuario, caso_sm=None):
     return row, True
 
 
+def _coe_sync_identidad_base(base):
+    # El ID nativo y el número SM tienen columnas diferentes en la plantilla.
+    native = getattr(base, 'id_solicitud', None)
+    sm = getattr(base, 'numero', None)
+    legacy = getattr(base, 'id_interaccion', None)
+    return _coe_separar_identidad(native, sm, legacy if not native else None)
+
+
+def _coe_sync_elegir_candidato(rows, numero, caso):
+    exactos, secundarios = [], []
+    for row in rows:
+        anterior, rf = _coe_separar_identidad(row.numero, row.caso_sm)
+        if numero and anterior == numero:
+            exactos.append(row)
+        elif caso and rf == caso and (not numero or not anterior):
+            secundarios.append(row)
+    candidatos = exactos or secundarios
+    if len(candidatos) > 1:
+        raise ValueError('Cruce ambiguo para %s: %s coincidencias; no se fusionaron registros.' % (numero or caso, len(candidatos)))
+    return candidatos[0] if candidatos else None
+
+
+def _coe_sync_inicializar_nuevo(row):
+    """Solo para casos recién creados: importes y horas ausentes comienzan en cero.
+    No toca identidad, fechas, campos de catálogo ni registros de horas.
+    """
+    for columna in COE107_COLUMNAS:
+        field = columna['field']
+        if columna['kind'] in ('hours', 'number') and hasattr(row, field):
+            if getattr(row, field) is None:
+                setattr(row, field, 0)
+    # La base no informa un contrato: queda disponible para diligenciarlo.
+    row.tipo_contrato = None
+    return row
+
+
+def _coe_sync_upsert_base(base, usuario):
+    numero, caso = _coe_sync_identidad_base(base)
+    tokens = [value.upper() for value in (numero, caso) if value]
+    candidatos = CoeSapFuncionalCalificacion.query.filter(or_(
+        func.upper(func.trim(CoeSapFuncionalCalificacion.numero)).in_(tokens),
+        func.upper(func.trim(CoeSapFuncionalCalificacion.caso_sm)).in_(tokens),
+    )).all()
+    row = _coe_sync_elegir_candidato(candidatos, numero, caso)
+    if row:
+        anterior, rf_anterior = _coe_separar_identidad(row.numero, row.caso_sm)
+        _coe_guardar_identidad_calificacion(row, numero or anterior, caso or rf_anterior)
+        return row, False
+    row, created = _coe_ext_upsert_calificacion(numero or caso, usuario, caso)
+    if row is not None and created:
+        _coe_sync_inicializar_nuevo(row)
+    return row, created
+
+
+def _coe_sync_unir_observaciones(actual, nuevo):
+    actual, nuevo = str(actual or '').strip(), str(nuevo or '').strip()
+    normalizar = lambda value: re.sub(r'\s+', ' ', value).strip()
+    if not nuevo or normalizar(nuevo) in normalizar(actual):
+        return actual or None
+    if not actual or normalizar(actual) in normalizar(nuevo):
+        return nuevo
+    return nuevo + '\n\n' + actual
+
+
+def _coe_sync_fecha_origen(base):
+    value = getattr(base, 'ultima_actualizacion_observacion', None) or getattr(base, 'accion_actualizacion', None)
+    if isinstance(value, datetime):
+        return value.replace(tzinfo=None)
+    # Solo la fecha inicial del registro, nunca buscar una fecha arbitraria en comentarios.
+    match = re.match(r'^\s*(\d{1,2}/\d{1,2}/(?:\d{4}|\d{2}) \d{1,2}:\d{2}(?::\d{2})?)', str(value or ''))
+    if not match:
+        return None
+    for fmt in ('%d/%m/%Y %H:%M:%S', '%d/%m/%y %H:%M:%S', '%d/%m/%Y %H:%M', '%d/%m/%y %H:%M'):
+        try:
+            return datetime.strptime(match.group(1), fmt)
+        except ValueError:
+            pass
+    return None
+
+
 def _coe_ext_sync_desde_base(row, base, modo):
-    force = modo == "forzar"
-    only_empty = modo == "solo_vacios"
-    manual_fields = _coe_ext_manual_fields(row)
-
-    _coe_ext_set_field(row, "base_registro_id", base.id, "BASE_COE", manual_fields, force=True)
-    # El upsert ya resolvió ID/Caso SM; no sobrescribir el RF con un valor vacío de la base.
-    _coe_ext_set_field(row, "sociedad", getattr(base, "compania", None), "BASE_COE", manual_fields, force, only_empty)
-    _coe_ext_set_field(row, "asunto", getattr(base, "titulo", None), "BASE_COE", manual_fields, force, only_empty)
-    _coe_ext_set_field(row, "observaciones", getattr(base, "accion_actualizacion", None), "BASE_COE", manual_fields, force, only_empty)
-    _coe_ext_set_field(row, "nombre_solicitante", getattr(base, "nombre_completo_contacto", None), "BASE_COE", manual_fields, force, only_empty)
-
-    _coe_ext_set_field(row, "impacto", getattr(base, "impacto", None), "BASE_COE", manual_fields, force, only_empty)
-    _coe_ext_set_field(row, "urgencia", getattr(base, "urgencia", None), "BASE_COE", manual_fields, force, only_empty)
-    _coe_ext_set_field(row, "prioridad", getattr(base, "prioridad", None), "BASE_COE", manual_fields, force, only_empty)
-
-    _coe_ext_set_field(row, "tipo_solicitud", getattr(base, "clr_txt_client_type", None), "BASE_COE", manual_fields, force, only_empty)
-    _coe_ext_set_field(row, "articulo", getattr(base, "clr_txt_servicio", None), "BASE_COE", manual_fields, force, only_empty)
-
-    _coe_ext_set_field(row, "estado", getattr(base, "estado", None), "BASE_COE", manual_fields, force, only_empty)
-    _coe_ext_set_field(row, "estado_herramienta_gestion", getattr(base, "estado", None), "BASE_COE", manual_fields, force, only_empty)
-
-    asignado_a = getattr(base, "asignado_a", None)
-    _coe_ext_set_field(row, "asignado_a", asignado_a, "BASE_COE", manual_fields, force, only_empty)
-
-    # NUEVO: si la base no trae modulo y la calificacion tampoco tiene uno
-    # valido, se cruza asignado_a contra Consultor y se toma el modulo real.
-    # No se pisa un modulo manual ni uno que ya venga de SM/ITOP.
-    _coe_aplicar_modulo_consultor_si_falta(
-        row,
-        asignado_a=asignado_a,
-        manual_fields=manual_fields,
-        source="CONSULTOR_BASE",
+    force, only_empty = modo == 'forzar', modo == 'solo_vacios'
+    manual = _coe_ext_manual_fields(row)
+    origen = _coe_ext_origen_fields(row)
+    fecha = _coe_sync_fecha_origen(base)
+    anterior = _calificacion_fecha(origen.get('_sync_base_fecha'))
+    desactualizado = bool(fecha and anterior and fecha < anterior)
+    nota = getattr(base, 'ultima_actualizacion_observacion', None) or getattr(base, 'accion_actualizacion', None)
+    # Incorporar comentarios sin perder las notas que ya existen, incluso las manuales.
+    if nota and not (only_empty and _coe_ext_present(getattr(row, 'observaciones', None))):
+        _coe_ext_set_field(row, 'observaciones', _coe_sync_unir_observaciones(getattr(row, 'observaciones', None), nota), 'BASE_COE', manual, force=True)
+    if desactualizado:
+        return row
+    mapping = (
+        ('sociedad', 'compania'), ('asunto', 'titulo'),
+        ('nombre_solicitante', 'nombre_completo_contacto'),
+        ('impacto', 'impacto'), ('urgencia', 'urgencia'), ('prioridad', 'prioridad'),
+        ('tipo_solicitud', 'tipo_solicitud'), ('categoria', 'categoria'),
+        ('subcategoria', 'subcategoria'), ('articulo', 'articulo'),
+        ('estado', 'estado'), ('estado_herramienta_gestion', 'estado'),
+        ('asignado_a', 'asignado_a'), ('fecha_asignacion', 'fecha_entrega'),
+        ('fecha_respuesta', 'fecha_respuesta'), ('fecha_resolucion', 'fecha_resolucion'),
+        ('fecha_finalizacion_cierre', 'fecha_cierre'),
     )
-
-    _coe_ext_set_field(row, "fecha_asignacion", getattr(base, "fecha_entrega", None), "BASE_COE", manual_fields, force, only_empty)
-    _coe_ext_set_field(row, "hora_ultima_actualizacion", getattr(base, "fecha_cargue", None), "BASE_COE", manual_fields, force, only_empty)
-    _coe_ext_set_field(row, "fecha_resolucion", getattr(base, "fecha_resolucion", None), "BASE_COE", manual_fields, force, only_empty)
-    _coe_ext_set_field(row, "fecha_finalizacion_cierre", getattr(base, "fecha_cierre", None), "BASE_COE", manual_fields, force, only_empty)
-
+    estado_anterior = getattr(row, 'estado', None)
+    for target, source in mapping:
+        value = getattr(base, source, None)
+        if not _coe_ext_present(value) and source in ('tipo_solicitud', 'articulo'):
+            value = getattr(base, {'tipo_solicitud': 'clr_txt_client_type', 'articulo': 'clr_txt_servicio'}[source], None)
+        _coe_ext_set_field(row, target, value, 'BASE_COE', manual, force, only_empty)
+    _coe_ext_set_field(row, 'base_registro_id', base.id, 'BASE_COE', manual, force=True)
+    if fecha:
+        _coe_ext_set_field(row, 'hora_ultima_actualizacion', fecha, 'BASE_COE', manual, force, only_empty)
+    # Un subestado automático no puede congelar el estado de la fuente anterior.
+    if estado_anterior != getattr(row, 'estado', None) and (force or not any(manual.get(f) for f in ('estado','estado_principal','subestado','subestado_catalogo_id'))):
+        for field in ('estado_catalogo_id','subestado_catalogo_id','estado_principal','subestado'):
+            if hasattr(row, field):
+                setattr(row, field, None)
+        _coe_cfg_clasificar_estado(row)
+    _coe_aplicar_modulo_consultor_si_falta(row, asignado_a=getattr(row, 'asignado_a', None), manual_fields=manual, source='CONSULTOR_BASE')
+    origen = _coe_ext_origen_fields(row)
+    if fecha:
+        origen['_sync_base_fecha'] = fecha.isoformat()
+    row.origen_datos_json = _coe_ext_json_dumps(origen)
     row.solo_excel = False
-
     return row
 
 def _coe_ext_sync_desde_fuente(row, fuente_row, modo):
@@ -20742,19 +20825,19 @@ def _coe_ext_sync_desde_fuente(row, fuente_row, modo):
 # identidad del cliente. "compania" / "sociedad" se excluye deliberadamente:
 # el nombre del cliente se sigue administrando desde su tabla especializada.
 _COE_CAMPOS_BASE_AUTOCOMPLETABLES = (
-    ("caso_sm", "id_interaccion"),
+    ("caso_sm", "numero"),
     ("asunto", "titulo"),
-    ("observaciones", "accion_actualizacion"),
+    ("observaciones", "ultima_actualizacion_observacion"),
     ("nombre_solicitante", "nombre_completo_contacto"),
     ("impacto", "impacto"),
     ("urgencia", "urgencia"),
     ("prioridad", "prioridad"),
-    ("tipo_solicitud", "clr_txt_client_type"),
-    ("articulo", "clr_txt_servicio"),
+    ("tipo_solicitud", "tipo_solicitud"),
+    ("articulo", "articulo"),
     ("estado", "estado"),
     ("estado_herramienta_gestion", "estado"),
     ("fecha_asignacion", "fecha_entrega"),
-    ("hora_ultima_actualizacion", "fecha_cargue"),
+    
     ("fecha_resolucion", "fecha_resolucion"),
     ("fecha_finalizacion_cierre", "fecha_cierre"),
 )
@@ -20778,7 +20861,7 @@ def _coe_completar_desde_maestros_row(row, base, lookup, usuario):
             if _coe_ext_set_field(
                 row,
                 campo_destino,
-                getattr(base, campo_base, None),
+                (_coe_sync_identidad_base(base)[1] if campo_destino == 'caso_sm' else getattr(base, campo_base, None)),
                 "BASE_COE_AUTOCOMPLETADO",
                 manual_fields,
                 force=False,
@@ -21108,6 +21191,7 @@ def sincronizar_calificacion_coe_sap_funcional_lote():
         actualizados = 0
         cruzados_base = 0
         procesados = 0
+        incidencias = []
 
         # =========================================================
         # PROCESAR LOTE
@@ -21125,24 +21209,11 @@ def sincronizar_calificacion_coe_sap_funcional_lote():
 
             procesados += 1
 
-            numero = getattr(
-                base,
-                "numero",
-                None
-            )
-
-            if not numero:
+            try:
+                row, created = _coe_sync_upsert_base(base, usuario)
+            except ValueError as error:
+                incidencias.append({'baseId': base.id, 'motivo': str(error)})
                 continue
-
-            # -----------------------------------------------------
-            # OBTENER / CREAR REGISTRO DE CALIFICACIÓN
-            # -----------------------------------------------------
-
-            row, created = _coe_ext_upsert_calificacion(
-                numero,
-                usuario,
-                getattr(base, "id_interaccion", None)
-            )
 
             if not row:
                 continue
@@ -21252,6 +21323,8 @@ def sincronizar_calificacion_coe_sap_funcional_lote():
             "actualizados": actualizados,
 
             "cruzadosBase": cruzados_base,
+            "incidencias": incidencias,
+            "omitidos": len(incidencias),
 
             # -----------------------------------------------------
             # PROGRESO TOTAL

@@ -1976,6 +1976,7 @@ export default function CalificacionCoeSapFuncional() {
   };
 
   const generarDesdeBase = async () => {
+    const incidenciasSync = [];
     if (!canImport) {
       Swal.fire({
         icon: "warning",
@@ -1992,7 +1993,10 @@ export default function CalificacionCoeSapFuncional() {
       html: `
         <div style="text-align:left;line-height:1.6">
           <p>Se crearán o actualizarán los registros tomando <b>únicamente la Base Principal COE SAP</b>.</p>
-          <p><b>No se sincronizarán fuentes SM ni ITOP.</b></p>
+          <p><b>No se eliminarán casos de Calificación</b> aunque no aparezcan en la base actual.</p>
+          <p>Los casos nuevos se agregarán automáticamente. Sus horas e importes adicionales comenzarán en cero; los textos y fechas adicionales quedarán vacíos para diligenciarlos. Los campos calculados mantienen su cálculo automático.</p>
+          <p>Las horas, estimaciones y datos adicionales de los casos existentes se conservarán.</p>
+          <p>Se cruzará por ID y, si es inequívoco, por número SM. Los comentarios nuevos se incorporan conservando las notas existentes.</p><p><b>No se sincronizarán fuentes SM ni ITOP.</b></p>
 
           <label for="calcoe-sync-mode" style="display:block;font-weight:700;margin-top:14px">
             Modo de sincronización
@@ -2148,6 +2152,7 @@ export default function CalificacionCoeSapFuncional() {
         );
 
         const data = await res.json().catch(() => ({}));
+        if (Array.isArray(data?.incidencias)) incidenciasSync.push(...data.incidencias);
 
         if (!res.ok) {
           throw new Error(
@@ -2348,7 +2353,7 @@ export default function CalificacionCoeSapFuncional() {
 
       await Swal.fire({
         icon: "success",
-        title: "Sincronización finalizada",
+        title: incidenciasSync.length ? "Sincronización con casos por revisar" : "Sincronización finalizada",
 
         html: `
           <div style="text-align:left;line-height:1.6">
@@ -2359,6 +2364,8 @@ export default function CalificacionCoeSapFuncional() {
             </p>
 
             <p>
+              <b>Casos omitidos por identidad vacía o ambigua:</b> ${incidenciasSync.length}<br />
+              <small>IDs de Base por revisar: ${incidenciasSync.map(item => Number(item.baseId)).filter(Number.isFinite).slice(0, 30).join(", ") || "Ninguno"}</small><br />
               <b>Total Base:</b>
               ${totalBase.toLocaleString("es-CO")}
             </p>
