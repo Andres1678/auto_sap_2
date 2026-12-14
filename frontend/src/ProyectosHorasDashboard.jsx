@@ -1070,7 +1070,7 @@ export default function ProyectosHorasDashboard({
         mesLabel: formatMonthLabel(mesKey),
         horasNum: getHorasRegistro(r),
       };
-    });
+    }).filter((r) => r.proyectoKey !== "SIN_PROYECTO");
   }, [registros, resolveProyecto]);
 
   const equiposUnicos = useMemo(() => {
