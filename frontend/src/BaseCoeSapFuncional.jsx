@@ -29,7 +29,7 @@ const EXCEL_COLUMNS = [
   },
   {
     "key": "COMPAÑÍA",
-    "label": "CLIENTE / COMPAÑÍA",
+    "label": "SOCIEDAD",
     "cls": "",
     "width": 260
   },
@@ -95,7 +95,7 @@ const EXCEL_COLUMNS = [
   },
   {
     "key": "SOCIEDAD",
-    "label": "SOCIEDAD (ORIGEN)",
+    "label": "Sociedad (columna original)",
     "cls": "",
     "width": 250
   },
@@ -399,7 +399,7 @@ function getPriorityClass(value) {
 }
 
 export default function BaseCoeSapFuncional() {
-  const [columnOrder, setColumnOrder] = useState("seguimiento");
+  const [columnOrder, setColumnOrder] = useState("excel");
   const tableScrollRef = useRef(null);
   const topScrollRef = useRef(null);
   const tableColumns = useMemo(() => {

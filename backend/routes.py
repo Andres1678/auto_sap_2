@@ -16065,6 +16065,20 @@ def _coe_plantilla_mapear(row, columnas, obj, proindesa):
         else:
             valor = str(valor).strip()
         salida[campo] = valor
+    # Plantilla unificada: los encabezados equivalentes por mayúsculas
+    # representan columnas distintas. No copiar SD a RF ni una sociedad a otra.
+    caso_sm = next((key for key in row if _coe_norm_col(key) == 'NO CASO SM'), None)
+    if caso_sm is not None:
+        def valor_original(key):
+            value = row.get(key) if key is not None else None
+            return None if _coe_import_vacio(value) else _coe_parse_str(value)
+        sociedades = [key for key in row if _coe_norm_col(key) == 'SOCIEDAD']
+        id_col = next((key for key in row if _coe_norm_col(key) == 'ID DE LA SOLICITUD'), None)
+        salida['ID DE LA SOLICITUD'] = valor_original(id_col)
+        salida['NUMERO'] = valor_original(caso_sm)
+        salida['COMPAÑÍA'] = valor_original(sociedades[0]) if sociedades else None
+        salida['SOCIEDAD'] = valor_original(sociedades[1]) if len(sociedades) > 1 else None
+        return salida
     # El formato del archivo no determina su cliente. Tomar el primer valor
     # presente por prioridad. La Sociedad original (última columna homónima)
     # prima sobre SOCIEDAD auxiliar; si está vacía se usa la otra.
