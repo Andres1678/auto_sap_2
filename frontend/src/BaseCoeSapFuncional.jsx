@@ -14,314 +14,316 @@ const INITIAL_FILTERS = {
   fecha_hasta: "",
 };
 
-const COLUMNS = [
+const EXCEL_COLUMNS = [
   {
     "key": "ID DE LA SOLICITUD",
     "label": "ID DE LA SOLICITUD",
-    "w": 22,
-    "cls": "mono"
+    "cls": "mono coe-id-cell",
+    "width": 170
   },
   {
     "key": "NUMERO",
-    "label": "NUMERO",
-    "w": 22,
-    "cls": "mono"
+    "label": "NO CASO SM",
+    "cls": "mono",
+    "width": 170
   },
   {
     "key": "COMPAÑÍA",
-    "label": "COMPAÑÍA",
-    "w": 30,
-    "cls": ""
+    "label": "CLIENTE / COMPAÑÍA",
+    "cls": "",
+    "width": 260
   },
   {
     "key": "ASUNTO",
     "label": "ASUNTO",
-    "w": 44,
-    "cls": "clip-2"
+    "cls": "coe-long-cell",
+    "width": 420
   },
   {
     "key": "NOMBRE DEL SOLICITANTE",
     "label": "NOMBRE DEL SOLICITANTE",
-    "w": 30,
-    "cls": ""
+    "cls": "",
+    "width": 240
   },
   {
     "key": "ASIGNADO A",
     "label": "ASIGNADO A",
-    "w": 30,
-    "cls": ""
+    "cls": "",
+    "width": 240
   },
   {
     "key": "VENCIMIENTO ANTES DE",
     "label": "VENCIMIENTO ANTES DE",
-    "w": 22,
-    "cls": ""
+    "cls": "",
+    "width": 176
   },
   {
     "key": "ESTADO",
     "label": "ESTADO",
-    "w": 22,
-    "cls": ""
+    "cls": "",
+    "width": 176
   },
   {
     "key": "FECHA DE CREACIÓN",
     "label": "FECHA DE CREACIÓN",
-    "w": 22,
-    "cls": ""
+    "cls": "",
+    "width": 176
   },
   {
     "key": "SITIO",
     "label": "SITIO",
-    "w": 22,
-    "cls": ""
+    "cls": "",
+    "width": 176
   },
   {
     "key": "PRIORIDAD",
     "label": "PRIORIDAD",
-    "w": 22,
-    "cls": ""
+    "cls": "",
+    "width": 176
   },
   {
     "key": "GRUPO",
     "label": "GRUPO",
-    "w": 22,
-    "cls": ""
+    "cls": "",
+    "width": 176
   },
   {
     "key": "CATÁLOGO DE SERVICIOS",
     "label": "CATÁLOGO DE SERVICIOS",
-    "w": 30,
-    "cls": ""
+    "cls": "",
+    "width": 240
   },
   {
     "key": "SOCIEDAD",
-    "label": "SOCIEDAD",
-    "w": 30,
-    "cls": ""
+    "label": "SOCIEDAD (ORIGEN)",
+    "cls": "",
+    "width": 250
   },
   {
     "key": "CATEGORÍA DE SERVICIO",
     "label": "CATEGORÍA DE SERVICIO",
-    "w": 30,
-    "cls": ""
+    "cls": "",
+    "width": 240
   },
   {
     "key": "CATEGORÍA",
     "label": "CATEGORÍA",
-    "w": 22,
-    "cls": ""
+    "cls": "",
+    "width": 176
   },
   {
     "key": "SUBCATEGORÍA",
     "label": "SUBCATEGORÍA",
-    "w": 22,
-    "cls": ""
+    "cls": "",
+    "width": 176
   },
   {
     "key": "ARTÍCULO",
     "label": "ARTÍCULO",
-    "w": 22,
-    "cls": ""
+    "cls": "",
+    "width": 176
   },
   {
     "key": "IMPACTO",
     "label": "IMPACTO",
-    "w": 22,
-    "cls": ""
+    "cls": "",
+    "width": 176
   },
   {
     "key": "URGENCIA",
     "label": "URGENCIA",
-    "w": 22,
-    "cls": ""
+    "cls": "",
+    "width": 176
   },
   {
     "key": "NIVEL",
     "label": "NIVEL",
-    "w": 22,
-    "cls": ""
+    "cls": "",
+    "width": 176
   },
   {
     "key": "TIPO DE SOLICITUD",
     "label": "TIPO DE SOLICITUD",
-    "w": 22,
-    "cls": ""
+    "cls": "",
+    "width": 176
   },
   {
     "key": "ESTADO DE LA APROBACIÓN",
     "label": "ESTADO DE LA APROBACIÓN",
-    "w": 22,
-    "cls": ""
+    "cls": "",
+    "width": 176
   },
   {
     "key": "FECHA DE FINALIZACIÓN",
     "label": "FECHA DE FINALIZACIÓN",
-    "w": 22,
-    "cls": ""
+    "cls": "",
+    "width": 176
   },
   {
     "key": "CREADO POR",
     "label": "CREADO POR",
-    "w": 22,
-    "cls": ""
+    "cls": "",
+    "width": 176
   },
   {
     "key": "HORA Y OBSERVACION DE LA ÚLTIMA ACTUALIZACIÓN",
     "label": "HORA Y OBSERVACION DE LA ÚLTIMA ACTUALIZACIÓN",
-    "w": 60,
-    "cls": "clip-2"
+    "cls": "coe-long-cell",
+    "width": 380
   },
   {
     "key": "VENCIDO",
     "label": "VENCIDO",
-    "w": 22,
-    "cls": ""
+    "cls": "",
+    "width": 176
   },
   {
     "key": "USUARIO SOLICITANTE",
     "label": "USUARIO SOLICITANTE",
-    "w": 22,
-    "cls": ""
+    "cls": "",
+    "width": 176
   },
   {
     "key": "EN NOMBRE DE",
     "label": "EN NOMBRE DE",
-    "w": 30,
-    "cls": ""
+    "cls": "",
+    "width": 240
   },
   {
     "key": "RESPUESTA ANTES DE",
     "label": "RESPUESTA ANTES DE",
-    "w": 22,
-    "cls": ""
+    "cls": "",
+    "width": 176
   },
   {
     "key": "FECHA DE RESOLUCIÓN",
     "label": "FECHA DE RESOLUCIÓN",
-    "w": 22,
-    "cls": ""
+    "cls": "",
+    "width": 176
   },
   {
     "key": "MODO",
     "label": "MODO",
-    "w": 22,
-    "cls": ""
+    "cls": "",
+    "width": 176
   },
   {
     "key": "NOMBRE DE LA PLANTILLA",
     "label": "NOMBRE DE LA PLANTILLA",
-    "w": 30,
-    "cls": ""
+    "cls": "",
+    "width": 240
   },
   {
     "key": "DEPARTAMENTO",
     "label": "DEPARTAMENTO",
-    "w": 22,
-    "cls": ""
+    "cls": "",
+    "width": 176
   },
   {
     "key": "COSTE TOTAL",
     "label": "COSTE TOTAL",
-    "w": 22,
-    "cls": ""
+    "cls": "",
+    "width": 176
   },
   {
     "key": "NÚMERO DE ORDEN",
     "label": "NÚMERO DE ORDEN",
-    "w": 22,
-    "cls": ""
+    "cls": "",
+    "width": 176
   },
   {
     "key": "REFERENCIA DE LA ORDEN",
     "label": "REFERENCIA DE LA ORDEN",
-    "w": 22,
-    "cls": ""
+    "cls": "",
+    "width": 176
   },
   {
     "key": "DESCRIPCIÓN BREVE DE LA ORDEN",
     "label": "DESCRIPCIÓN BREVE DE LA ORDEN",
-    "w": 44,
-    "cls": "clip-2"
+    "cls": "coe-long-cell",
+    "width": 380
   },
   {
     "key": "TRANSPORTAR A",
     "label": "TRANSPORTAR A",
-    "w": 22,
-    "cls": ""
+    "cls": "",
+    "width": 176
   },
   {
     "key": "LIBERADORES",
     "label": "LIBERADORES",
-    "w": 22,
-    "cls": ""
+    "cls": "",
+    "width": 176
   },
   {
     "key": "TIQUETE PROVEEDOR EXTERNO",
     "label": "TIQUETE PROVEEDOR EXTERNO",
-    "w": 22,
-    "cls": ""
+    "cls": "",
+    "width": 176
   },
   {
     "key": "HORA DE INICIO PROGRAMADA",
     "label": "HORA DE INICIO PROGRAMADA",
-    "w": 22,
-    "cls": ""
+    "cls": "",
+    "width": 176
   },
   {
     "key": "HORA DE FINALIZACIÓN PROGRAMADA",
     "label": "HORA DE FINALIZACIÓN PROGRAMADA",
-    "w": 22,
-    "cls": ""
+    "cls": "",
+    "width": 176
   },
   {
     "key": "CORREO ELECTRÓNICO DE LA APROBACIÓN",
     "label": "CORREO ELECTRÓNICO DE LA APROBACIÓN",
-    "w": 22,
-    "cls": ""
+    "cls": "",
+    "width": 176
   },
   {
     "key": "NUMERO DE ERROR SAP",
     "label": "NUMERO DE ERROR SAP",
-    "w": 22,
-    "cls": ""
+    "cls": "",
+    "width": 176
   },
   {
     "key": "DATOS DEL TRANSPORTE",
     "label": "DATOS DEL TRANSPORTE",
-    "w": 44,
-    "cls": "clip-2"
+    "cls": "coe-long-cell",
+    "width": 380
   },
   {
     "key": "FECHA DE RESPUESTA",
     "label": "FECHA DE RESPUESTA",
-    "w": 22,
-    "cls": ""
+    "cls": "",
+    "width": 176
   },
   {
     "key": "TIEMPO ASIGNADO",
     "label": "TIEMPO ASIGNADO",
-    "w": 30,
-    "cls": ""
+    "cls": "",
+    "width": 240
   },
   {
     "key": "TIENE SOLICITUDES VINCULADAS",
     "label": "TIENE SOLICITUDES VINCULADAS",
-    "w": 22,
-    "cls": ""
+    "cls": "",
+    "width": 176
   },
   {
     "key": "ES SOLICITUD DE SERVICIO",
     "label": "ES SOLICITUD DE SERVICIO",
-    "w": 30,
-    "cls": ""
+    "cls": "",
+    "width": 240
   },
   {
     "key": "INCUMPLE EL SLA",
     "label": "INCUMPLE EL SLA",
-    "w": 22,
-    "cls": ""
+    "cls": "",
+    "width": 176
   }
 ];
+
+const FOLLOW_UP_KEYS = ["ID DE LA SOLICITUD", "NUMERO", "COMPAÑÍA", "ASUNTO", "ESTADO", "ASIGNADO A", "PRIORIDAD", "FECHA DE CREACIÓN", "VENCIMIENTO ANTES DE", "FECHA DE FINALIZACIÓN", "HORA Y OBSERVACION DE LA ÚLTIMA ACTUALIZACIÓN"];
 
 function readStoredUser() {
   try {
@@ -397,6 +399,22 @@ function getPriorityClass(value) {
 }
 
 export default function BaseCoeSapFuncional() {
+  const [columnOrder, setColumnOrder] = useState("seguimiento");
+  const tableScrollRef = useRef(null);
+  const topScrollRef = useRef(null);
+  const tableColumns = useMemo(() => {
+    if (columnOrder === "excel") return EXCEL_COLUMNS;
+    const rank = new Map(FOLLOW_UP_KEYS.map((key, index) => [key, index]));
+    return [...EXCEL_COLUMNS].sort((a, b) =>
+      (rank.get(a.key) ?? FOLLOW_UP_KEYS.length) - (rank.get(b.key) ?? FOLLOW_UP_KEYS.length)
+    );
+  }, [columnOrder]);
+  const tableWidth = tableColumns.reduce((sum, col) => sum + col.width, 0);
+  const syncScroll = (event, target) => {
+    if (target.current && Math.abs(target.current.scrollLeft - event.currentTarget.scrollLeft) > 1) {
+      target.current.scrollLeft = event.currentTarget.scrollLeft;
+    }
+  };
   const principalInputRef = useRef(null);
   const adicionalInputRef = useRef(null);
 
@@ -967,18 +985,30 @@ export default function BaseCoeSapFuncional() {
           </div>
         </div>
 
-        <div className="coe-table-wrap">
-          <table className="coe-table">
+        <div className="coe-table-tools">
+          <label htmlFor="coe-column-order">Orden de columnas
+            <select id="coe-column-order" value={columnOrder} onChange={(event) => setColumnOrder(event.target.value)}>
+              <option value="seguimiento">Seguimiento de casos</option>
+              <option value="excel">Orden del Excel</option>
+            </select>
+          </label>
+          <p>Desplaza horizontalmente para ver todos los campos. Despliega los textos largos para leerlos completos.</p>
+        </div>
+        <div className="coe-top-scroll" ref={topScrollRef} onScroll={(event) => syncScroll(event, tableScrollRef)} tabIndex={0} role="region" aria-label="Desplazamiento horizontal superior">
+          <div style={{ width: tableWidth, height: 1 }} />
+        </div>
+        <div className="coe-table-wrap" ref={tableScrollRef} onScroll={(event) => syncScroll(event, topScrollRef)} tabIndex={0} role="region" aria-label="Casos COE SAP, tabla desplazable">
+          <table className="coe-table" style={{ width: tableWidth, minWidth: tableWidth }}>
             <colgroup>
-              {COLUMNS.map((col) => (
-                <col key={col.key} style={{ width: `${col.w}ch` }} />
+              {tableColumns.map((col) => (
+                <col key={col.key} style={{ width: col.width }} />
               ))}
             </colgroup>
 
             <thead>
               <tr>
-                {COLUMNS.map((col) => (
-                  <th key={col.key}>{col.label}</th>
+                {tableColumns.map((col) => (
+                  <th key={col.key} scope="col" className={col.key === "ID DE LA SOLICITUD" ? "coe-id-cell" : undefined}>{col.label}</th>
                 ))}
               </tr>
             </thead>
@@ -986,21 +1016,21 @@ export default function BaseCoeSapFuncional() {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={COLUMNS.length} className="coe-empty">
+                  <td colSpan={tableColumns.length} className="coe-empty">
                     <div className="coe-loader" />
                     Cargando información...
                   </td>
                 </tr>
               ) : rows.length === 0 ? (
                 <tr>
-                  <td colSpan={COLUMNS.length} className="coe-empty">
+                  <td colSpan={tableColumns.length} className="coe-empty">
                     No hay información para mostrar.
                   </td>
                 </tr>
               ) : (
                 rows.map((row, index) => (
                   <tr key={`${row.id || row.numero || "row"}-${index}`}>
-                    {COLUMNS.map((col) => {
+                    {tableColumns.map((col) => {
                       const value = row[col.key];
 
                       if (['VENCIDO', 'TIENE SOLICITUDES VINCULADAS', 'ES SOLICITUD DE SERVICIO', 'INCUMPLE EL SLA'].includes(col.key)) {
@@ -1044,7 +1074,12 @@ export default function BaseCoeSapFuncional() {
                           className={col.cls || ""}
                           title={col.cls?.includes("clip") ? formatCell(value) : undefined}
                         >
-                          {formatCell(value)}
+                          {col.cls === "coe-long-cell" && formatCell(value).length > 180 ? (
+                            <details className="coe-cell-details">
+                              <summary><span>{formatCell(value).slice(0, 180)}…</span><em>Ver texto completo</em></summary>
+                              <div>{formatCell(value)}</div>
+                            </details>
+                          ) : <span className="coe-cell-text">{formatCell(value)}</span>}
                         </td>
                       );
                     })}
