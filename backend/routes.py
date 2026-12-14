@@ -16030,8 +16030,8 @@ def _coe_import_frames(file):
         df = _coe_read_csv_from_bytes(contenido)
         yield 'CSV', 2, df
         return
-    if not filename.endswith(('.xlsx', '.xls')):
-        raise ValueError('Formato no admitido. Usa CSV, XLSX o XLS.')
+    if not filename.endswith(('.xlsx', '.xlsm', '.xls')):
+        raise ValueError('Formato no admitido. Usa CSV, XLSX, XLSM o XLS.')
     with pd.ExcelFile(BytesIO(contenido)) as libro:
         encontradas = 0
         for nombre in libro.sheet_names:

@@ -828,7 +828,7 @@ export default function BaseCoeSapFuncional() {
           <input
             ref={principalInputRef}
             type="file"
-            accept=".xlsx,.xls,.csv"
+            accept=".xlsx,.xlsm,.xls,.csv"
             style={{ display: "none" }}
             multiple
             onChange={(e) => uploadFile(e.target.files, "principal")}
@@ -857,7 +857,7 @@ export default function BaseCoeSapFuncional() {
           <input
             ref={adicionalInputRef}
             type="file"
-            accept=".xlsx,.xls,.csv"
+            accept=".xlsx,.xlsm,.xls,.csv"
             style={{ display: "none" }}
             multiple
             onChange={(e) => uploadFile(e.target.files, "adicional")}
