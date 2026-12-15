@@ -1,5 +1,8 @@
 """Vista de backlog: estimación, estado y observaciones desde Consolidación."""
-from datetime import datetime
+import json
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
+from backend.backlog_seguimiento_core import ultima_observacion
 from decimal import Decimal
 from flask import request, jsonify, g, current_app
 from sqlalchemy import func, or_, and_, case
@@ -90,7 +93,14 @@ def _serializar(caso, config, cliente, horas, ambiguos, nombres):
     responsable_id = config.responsable_cliente_id if config and config.responsable_cliente_id else cliente.id
     return dict(id=caso.id, tipo=caso.tipo_solicitud or 'Sin tipo', sd=caso.numero or '', rf=caso.caso_sm or '',
                 actividad=caso.asunto or caso.caso_tarea or '', estado=caso.estado or 'Sin estado',
-                observaciones=caso.observaciones or '', cliente_id=cliente.id, cliente=cliente.nombre_cliente,
+                observaciones=caso.observaciones or '', ultima_observacion=ultima_observacion(caso.observaciones),
+                asignado_a=caso.asignado_a or '', modulo=caso.modulo or '',
+                estado_principal=getattr(caso, 'estado_principal', '') or '',
+                subestado=getattr(caso, 'subestado', '') or '',
+                estado_consolidado=caso.estado_consolidado or '',
+                responsable_estado=caso.responsable_estado or '', sociedad=caso.sociedad or '',
+                fecha_asignacion=caso.fecha_asignacion.isoformat() if caso.fecha_asignacion else '',
+                fecha_cierre=caso.fecha_finalizacion_cierre.isoformat() if caso.fecha_finalizacion_cierre else '', cliente_id=cliente.id, cliente=cliente.nombre_cliente,
                 responsable_cliente_id=responsable_id, responsable=nombres.get(responsable_id, cliente.nombre_cliente),
                 fecha_inicio=config.fecha_inicio.isoformat() if config and config.fecha_inicio else '',
                 fecha_fin=config.fecha_fin.isoformat() if config and config.fecha_fin else '',
@@ -125,6 +135,9 @@ def registrar_rutas_backlog(bp, permission_required):
         estados = db.session.query(Caso.estado).filter(Caso.estado.isnot(None)).distinct().order_by(Caso.estado).all()
         return jsonify(clientes=[{'id': c.id, 'nombre': c.nombre_cliente} for c in clientes],
                        estados=[r[0] for r in estados if str(r[0] or '').strip()],
+                       asignados=[v for (v,) in db.session.query(Caso.asignado_a).distinct().order_by(Caso.asignado_a).all() if v],
+                       modulos=[v for (v,) in db.session.query(Caso.modulo).distinct().order_by(Caso.modulo).all() if v],
+                       responsables_estado=[v for (v,) in db.session.query(Caso.responsable_estado).distinct().order_by(Caso.responsable_estado).all() if v],
                        estados_cerrados=sorted(CERRADOS))
 
     @bp.route('/coe-sap-funcional/backlog', methods=['GET'])
@@ -134,6 +147,9 @@ def registrar_rutas_backlog(bp, permission_required):
             cliente_ids = _lista_parametro('cliente_id', ids=True)
             responsables = _lista_parametro('responsable_cliente_id', ids=True)
             estados = _lista_parametro('estado')
+            asignados = _lista_parametro('asignado_a')
+            modulos = _lista_parametro('modulo')
+            lados = _lista_parametro('responsable_estado')
             page = max(1, int(request.args.get('page', '1')))
             page_size = min(100, max(1, int(request.args.get('page_size', '50'))))
             if not cliente_ids:
@@ -150,8 +166,6 @@ def registrar_rutas_backlog(bp, permission_required):
         query = db.session.query(Caso, Backlog).outerjoin(Backlog, Backlog.calificacion_id == Caso.id).filter(or_(*[cond for _, cond in condiciones]))
         if request.args.get('activos', '1') != '0':
             query = query.filter(or_(Caso.estado.is_(None), ~func.upper(func.trim(Caso.estado)).in_(CERRADOS)))
-        if estados:
-            query = query.filter(Caso.estado.in_(estados))
         if responsables:
             # El responsable por defecto es el cliente de cada caso, también para históricos sin vínculo.
             cliente_efectivo = case(*[(cond, cid) for cid, cond in condiciones], else_=Caso.cliente_id)
@@ -159,6 +173,14 @@ def registrar_rutas_backlog(bp, permission_required):
         search = str(request.args.get('q') or '').strip()[:120]
         if search:
             query = query.filter(or_(*[col.contains(search, autoescape=True) for col in (Caso.numero, Caso.caso_sm, Caso.asunto, Caso.observaciones)]))
+        if asignados: query = query.filter(Caso.asignado_a.in_(asignados))
+        if modulos: query = query.filter(Caso.modulo.in_(modulos))
+        if lados: query = query.filter(Caso.responsable_estado.in_(lados))
+        # Conteos de todos los resultados, antes del filtro de estado y de paginar.
+        estado_clave = func.coalesce(func.nullif(func.trim(Caso.estado), ''), 'Sin estado')
+        resumen_estados = [dict(estado=estado, cantidad=int(n)) for estado, n in
+                          query.with_entities(estado_clave, func.count(Caso.id)).group_by(estado_clave).order_by(estado_clave).all()]
+        if estados: query = query.filter(estado_clave.in_(estados))
         total = query.count()
         rows = query.order_by(Caso.id.desc()).offset((page - 1) * page_size).limit(page_size).all()
         grupos = {}
@@ -175,7 +197,7 @@ def registrar_rutas_backlog(bp, permission_required):
             ambiguos.update(ambiguos_grupo)
         nombres = {c.id: c.nombre_cliente for c in catalogo}
         data = [_serializar(caso, config, propietarios[caso.id], horas[caso.id], ambiguos[caso.id], nombres) for caso, config in rows]
-        return jsonify(data=data, total=total, page=page, page_size=page_size,
+        return jsonify(data=data, total=total, page=page, page_size=page_size, estados=resumen_estados,
                        resumen_pagina={'casos': len(data),
                            'horas_estimadas': round(sum(r['horas_estimadas'] or 0 for r in data), 2),
                            'horas_ejecutadas': round(sum(r['horas_ejecutadas'] for r in data), 2),
@@ -233,3 +255,39 @@ def registrar_rutas_backlog(bp, permission_required):
             db.session.rollback()
             current_app.logger.exception('Error guardando planificación del backlog')
             return jsonify(mensaje='No se pudo guardar la planificación.'), 500
+
+    @bp.route('/coe-sap-funcional/backlog/<int:caso_id>/comentario',methods=['POST'])
+    @permission_required('BASE_REGISTRO_IMPORTAR')
+    def comentar_caso_backlog(caso_id):
+        payload=request.get_json(silent=True) or {}
+        if not isinstance(payload,dict):return jsonify(mensaje='Solicitud inválida.'),400
+        comentario=payload.get('comentario');operacion=payload.get('operacion')
+        if not isinstance(comentario,str) or not comentario.strip() or len(comentario)>5000:return jsonify(mensaje='Escribe un comentario de 1 a 5000 caracteres.'),400
+        if not isinstance(operacion,str) or not 8<=len(operacion)<=100:return jsonify(mensaje='Identificador de envío inválido.'),400
+        try:
+            caso=Caso.query.filter_by(id=caso_id).with_for_update().first()
+            if caso is None:db.session.rollback();return jsonify(mensaje='Caso no disponible.'),404
+            try:origen=json.loads(caso.origen_datos_json or '{}')
+            except (ValueError,TypeError):origen={}
+            if not isinstance(origen,dict):origen={}
+            key=f'{g.current_user.id}:{operacion}';operaciones=origen.get('_seguimiento_envios',[])
+            if not isinstance(operaciones,list):operaciones=[]
+            if key in operaciones:db.session.rollback();return jsonify(mensaje='Comentario ya guardado.'),200
+            ahora=datetime.now(ZoneInfo('America/Bogota')).replace(tzinfo=None)
+            texto=comentario.strip().replace('\r\n','\n').replace('\r','\n')
+            # Sangrar líneas siguientes evita interpretarlas como otra entrada fechada.
+            texto=texto.replace('\n','\n    ')
+            entrada=f'{ahora:%Y-%m-%d %H:%M:%S} - Seguimiento por {g.current_user.usuario}: {texto}'
+            caso.observaciones=entrada+ ('\n\n'+caso.observaciones if caso.observaciones else '')
+            caso.hora_ultima_actualizacion=ahora;caso.actualizado_por=g.current_user.usuario;caso.updated_at=datetime.now(timezone.utc).replace(tzinfo=None)
+            origen['observaciones']='SEGUIMIENTO_BACKLOG';origen['_seguimiento_envios']=(operaciones+[key])[-50:]
+            caso.origen_datos_json=json.dumps(origen,ensure_ascii=False)
+            try:manual=json.loads(caso.campos_editados_manual_json or '{}')
+            except (ValueError,TypeError):manual={}
+            if not isinstance(manual,dict):manual={}
+            manual['observaciones']=True;caso.campos_editados_manual_json=json.dumps(manual)
+            db.session.commit()
+            return jsonify(mensaje='Comentario guardado en Calificación.',id=caso.id),200
+        except Exception:
+            db.session.rollback();current_app.logger.exception('Error al guardar seguimiento personal')
+            return jsonify(mensaje='No se pudo guardar el comentario. Puedes reintentar.'),500

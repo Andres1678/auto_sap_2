@@ -52,7 +52,7 @@ const Navbar = ({ isAdmin: isAdminProp, rol: rolProp, nombre: nombreProp, onLogo
     ['/coe-sap-funcional/promedio-atencion', '⏱️', 'Promedio atención', 'Tiempos de respuesta, resolución y cierre'],
     ['/coe-sap-funcional/dashboard-clientes', '📊', 'Dashboard clientes', 'Gráficas globales afectadas por filtros'],
     ['/coe-sap-funcional/control-bolsa', '🧮', 'Control conciliación contratos', 'Tabla manual independiente por cliente'],
-    ['/coe-sap-funcional/detalle-seguimiento', '📝', 'Informe Cliente', 'Información de informe cliente']
+    ['/coe-sap-funcional/backlog', '📈', 'Backlog de evolutivos', 'Casos, seguimiento, planificación y consumo de horas']
   ];
   return (
     <header className="navc-header">

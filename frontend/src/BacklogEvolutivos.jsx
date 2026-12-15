@@ -1,4 +1,5 @@
 import Swal from "sweetalert2";
+import * as XLSX from "xlsx";
 import Select from 'react-select';
 import { BACKLOG_COLUMNS, ESSENTIAL_COLUMNS, columnasValidas, parametrosBacklog } from './backlogEvolutivosUi';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -6,9 +7,9 @@ import { Link } from 'react-router-dom';
 import { jfetch } from './lib/api';
 import './BacklogEvolutivos.css';
 
-const EMPTY = { cliente_id: [], responsable_cliente_id: [], estado: [], q: '', activos: '1' };
+const EMPTY = { cliente_id: [], responsable_cliente_id: [], estado: [], asignado_a: [], modulo: [], responsable_estado: [], q: '', activos: '1' };
 const number = (value) => new Intl.NumberFormat('es-CO', { maximumFractionDigits: 2 }).format(value || 0);
-const date = (value) => value ? value.split('-').reverse().join('/') : 'Sin definir';
+const date = (value) => value ? String(value).slice(0, 10).split('-').reverse().join('/') : 'Sin definir';
 async function jsonResponse(response) {
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.mensaje || `Error al consultar (${response.status}).`);
@@ -27,6 +28,14 @@ function Planificacion({ row, clientes, headers, onClose, onSaved }) {
   const [error, setError] = useState('');
   const busy = useRef(false);
   useEffect(() => { const element = dialog.current; element.showModal(); return () => element.close(); }, []);
+  useEffect(() => {
+    const actualizar = () => { if (applied) load(applied, result?.page || 1); };
+    const alStorage = event => { if (event.key === 'casos-actualizar') actualizar(); };
+    window.addEventListener('casos-actualizar', actualizar);
+    window.addEventListener('focus', actualizar);
+    window.addEventListener('storage', alStorage);
+    return () => { window.removeEventListener('casos-actualizar', actualizar); window.removeEventListener('focus', actualizar); window.removeEventListener('storage', alStorage); };
+  }, [applied, result?.page, load]);
   const change = (event) => setForm((old) => ({ ...old, [event.target.name]: event.target.value }));
   const save = async (event) => {
     event.preventDefault();
@@ -76,7 +85,7 @@ export default function BacklogEvolutivos() {
   const permisos = (Array.isArray(user.permisos) ? user.permisos : []).map((p) => String(typeof p === 'string' ? p : p?.codigo || '').trim().toUpperCase());
   const canEdit = role === 'ADMIN' || permisos.includes('BASE_REGISTRO_IMPORTAR');
   const headers = useMemo(() => ({ 'X-User-Rol': role, 'X-User-Usuario': user.usuario || user?.user?.usuario || '' }), [role, user]);
-  const [catalogos, setCatalogos] = useState({ clientes: [], estados: [] });
+  const [catalogos, setCatalogos] = useState({ clientes: [], estados: [], asignados: [], modulos: [], responsables_estado: [] });
   const [catalogError, setCatalogError] = useState('');
   const [draft, setDraft] = useState(EMPTY);
   const [applied, setApplied] = useState(null);
@@ -85,8 +94,12 @@ export default function BacklogEvolutivos() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [mapping, setMapping] = useState(false);
+  const [exportando, setExportando] = useState(false);
+  const [progresoExcel, setProgresoExcel] = useState('');
+  const exportAbort = useRef(null);
+  useEffect(() => () => exportAbort.current?.abort(), []);
   const [edit, setEdit] = useState(null);
-  const storageKey = `autosap:backlog:columns:v1:${user.usuario || user?.user?.usuario || 'sesion'}`;
+  const storageKey = `autosap:backlog:columns:v2:${user.usuario || user?.user?.usuario || 'sesion'}`;
   const [visibleColumns, setVisibleColumns] = useState(() => {
     try { return columnasValidas(JSON.parse(localStorage.getItem(storageKey) || 'null')); }
     catch { return columnasValidas(null); }
@@ -145,13 +158,62 @@ export default function BacklogEvolutivos() {
     finally { setMapping(false); }
   };
   const saved = () => { setEdit(null); setNotice('Planificación guardada.'); load(applied, result?.page || 1); };
+  const descargarExcel = async () => {
+    if (!applied || exportAbort.current) return;
+    const abort = new AbortController(); exportAbort.current = abort;
+    setExportando(true); setProgresoExcel('Preparando…'); setError('');
+    const filtros = { ...applied }; const elegidas = columns.filter(c => c.key !== 'acciones');
+    try {
+      const filas = []; let pagina = 1; let paginas = 1;
+      do {
+        const params = parametrosBacklog(filtros, pagina); params.set('page_size', '100');
+        const lote = await jsonResponse(await jfetch(`/coe-sap-funcional/backlog?${params}`, { headers, signal: abort.signal }));
+        if (pagina === 1) paginas = Math.max(1, Math.ceil(lote.total / lote.page_size));
+        filas.push(...lote.data); setProgresoExcel(`Lote ${pagina} de ${paginas}`); pagina += 1;
+      } while (pagina <= paginas);
+      if (abort.signal.aborted) return;
+      const ws = XLSX.utils.aoa_to_sheet([elegidas.map(c => c.label), ...filas.map(row => elegidas.map(c => {
+        if (c.key === 'observaciones') return row.ultima_observacion || '';
+        return row[c.key] ?? '';
+      }))]);
+      ws['!cols'] = elegidas.map(c => ({ wch: Math.min(60, Math.max(15, c.width / 7)) }));
+      const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Backlog');
+      XLSX.writeFile(wb, 'backlog_evolutivos.xlsx');
+      setNotice(`Excel generado: ${filas.length} casos con los filtros aplicados y las columnas visibles.`);
+    } catch (e) { if (e.name !== 'AbortError') setError(e.message); }
+    finally { if (exportAbort.current === abort) { exportAbort.current = null; setExportando(false); setProgresoExcel(''); } }
+  };
+  const comentar = async row => {
+    let operacion = window.crypto?.randomUUID?.() || `backlog-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    let ultimoTexto = null;
+    const decision = await Swal.fire({ title: `Seguimiento · ${row.sd || row.rf || row.id}`, input: 'textarea',
+      inputLabel: 'Nuevo comentario (se añade al historial de Calificación)', inputAttributes: { maxlength: '5000' },
+      showCancelButton: true, confirmButtonText: 'Guardar comentario', cancelButtonText: 'Cancelar', showLoaderOnConfirm: true,
+      allowOutsideClick: () => !Swal.isLoading(), preConfirm: async value => {
+        if (!String(value || '').trim()) { Swal.showValidationMessage('Escribe un comentario.'); return false; }
+        if (ultimoTexto !== null && ultimoTexto !== value) operacion = window.crypto?.randomUUID?.() || `backlog-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        ultimoTexto = value;
+        try { return await jsonResponse(await jfetch(`/coe-sap-funcional/backlog/${row.id}/comentario`, {
+          method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ comentario: value, operacion })
+        })); } catch (e) { Swal.showValidationMessage(e.message); return false; }
+      } });
+    if (decision.isConfirmed) {
+      setNotice('Comentario guardado en Calificación.');
+      window.dispatchEvent(new Event('casos-actualizar'));
+      try { localStorage.setItem('casos-actualizar', String(Date.now())); } catch {}
+    }
+  };
+  const filtrarEstado = estado => {
+    const siguiente = { ...applied, estado: applied.estado.length === 1 && applied.estado[0] === estado ? [] : [estado] };
+    setDraft({ ...siguiente }); setApplied(siguiente); load(siguiente, 1);
+  };
   const renderCell = (row, key) => {
-    if (key === 'acciones') return canEdit ? <button className="bev-button small secondary" onClick={() => setEdit(row)} aria-label={`Editar planificación ${row.sd || row.rf || row.id}`}>Editar</button> : <span className="bev-muted">Solo consulta</span>;
-    if (key === 'fecha_inicio' || key === 'fecha_fin') return date(row[key]);
+    if (key === 'acciones') return canEdit ? <div className="bev-row-actions"><button className="bev-button small secondary" onClick={() => setEdit(row)} aria-label={`Editar planificación ${row.sd || row.rf || row.id}`}>Planificar</button><button type="button" className="bev-button small primary" onClick={() => comentar(row)}>Comentar</button></div> : <span className="bev-muted">Solo consulta</span>;
+    if (['fecha_inicio', 'fecha_fin', 'fecha_asignacion', 'fecha_cierre'].includes(key)) return date(row[key]);
     if (key === 'horas_estimadas') return row.horas_estimadas === null ? '—' : `${number(row.horas_estimadas)} h`;
     if (key === 'horas_ejecutadas') return `${number(row.horas_ejecutadas)} h`;
     if (key === 'estado') return <span className="bev-state">{row.estado}</span>;
-    if (key === 'observaciones') return row.observaciones ? <details><summary>{row.observaciones.slice(0, 110)}{row.observaciones.length > 110 ? '…' : ''}</summary><p>{row.observaciones}</p></details> : <span className="bev-muted">Sin observaciones</span>;
+    if (key === 'observaciones') return <div className="bev-last-comment"><span>Último comentario</span><p>{row.ultima_observacion || 'Sin observaciones'}</p></div>;
     if (key === 'porcentaje') return <><div className={`bev-progress ${row.porcentaje > 100 ? 'exceeded' : row.porcentaje >= 100 ? 'full' : ''}`}>
       <div><strong>{row.porcentaje === null ? 'Sin estimación' : `${number(row.porcentaje)} %`}</strong>{row.horas_excedidas > 0 && <small>+{number(row.horas_excedidas)} h</small>}</div>
       {row.porcentaje !== null && <progress max="100" value={Math.max(0, Math.min(100, row.porcentaje))} aria-label={`Consumo de estimación ${row.sd || row.rf}`} />}
@@ -163,11 +225,15 @@ export default function BacklogEvolutivos() {
   return <main className="bev-page">
     <header className="bev-hero"><div><span className="bev-eyebrow">COE SAP · Seguimiento por cliente</span><h1>Backlog de evolutivos</h1><p>Casos, planificación y consumo de horas en un solo lugar.</p></div>
       {canEdit && <button type="button" className="bev-button secondary" disabled={mapping} onClick={mapearClientes}>{mapping ? 'Mapeando…' : 'Mapear clientes'}</button>}
+      <button type="button" className="bev-button primary" disabled={!applied || loading || exportando || Boolean(pending)} onClick={descargarExcel}>{exportando ? progresoExcel : 'Descargar Excel'}</button>
       <Link className="bev-button secondary" to="/coe-sap-funcional/calificacion">Ir a Consolidación ↗</Link></header>
     <form className="bev-filters" onSubmit={apply}>
       <FiltroMultiple id="bev-clientes" label="Clientes del caso" options={clientOptions} value={draft.cliente_id} onChange={(v) => setMultiple('cliente_id', v)} placeholder="Selecciona uno o varios clientes" />
       <FiltroMultiple id="bev-responsables" label="Responsables / clientes" options={clientOptions} value={draft.responsable_cliente_id} onChange={(v) => setMultiple('responsable_cliente_id', v)} placeholder="Todos los responsables" />
       <FiltroMultiple id="bev-estados" label="Estados" options={stateOptions} value={draft.estado} onChange={(v) => setMultiple('estado', v)} placeholder="Todos los estados" />
+      <FiltroMultiple id="bev-asignados" label="Consultores asignados" options={(catalogos.asignados || []).map(v => ({value:v,label:v}))} value={draft.asignado_a} onChange={v => setMultiple('asignado_a',v)} placeholder="Todos los consultores" />
+      <FiltroMultiple id="bev-modulos" label="Módulos" options={(catalogos.modulos || []).map(v => ({value:v,label:v}))} value={draft.modulo} onChange={v => setMultiple('modulo',v)} placeholder="Todos los módulos" />
+      <FiltroMultiple id="bev-lados" label="Siguiente acción / lado" options={(catalogos.responsables_estado || []).map(v => ({value:v,label:v}))} value={draft.responsable_estado} onChange={v => setMultiple('responsable_estado',v)} placeholder="CLARO, CLIENTE, SAP…" />
       <label>Mostrar<select name="activos" value={draft.activos} onChange={change}><option value="1">Solo casos activos</option><option value="0">Activos y cerrados</option></select></label>
       <label className="bev-search">Buscar caso o actividad<input name="q" maxLength={120} value={draft.q} onChange={change} placeholder="SD, RF, actividad u observación" type="search" /></label>
       <div className="bev-filter-actions"><button type="button" className="bev-button secondary" onClick={clear}>Limpiar</button><button className="bev-button primary" disabled={loading || !draft.cliente_id.length}>{loading ? 'Consultando…' : 'Aplicar filtros'}</button></div>
@@ -179,8 +245,9 @@ export default function BacklogEvolutivos() {
     {resumen && <section className="bev-metrics" aria-label="Resumen de la página visible">
       {[['Casos encontrados', result.total, 'Con los filtros aplicados'], ['Horas estimadas', `${number(resumen.horas_estimadas)} h`, 'Página visible'], ['Horas ejecutadas', `${number(resumen.horas_ejecutadas)} h`, 'Página visible'], ['Casos con exceso', resumen.casos_con_exceso, `${resumen.sin_estimacion} sin estimación · página visible`]].map(([title, value, subtitle]) => <article key={title}><span>{title}</span><strong>{value}</strong><small>{subtitle}</small></article>)}
     </section>}
+    {result && applied && <section className="bev-status-summary" aria-label="Casos por estado"><h2>Casos por estado</h2><p>Todos los resultados de los filtros aplicados, antes de filtrar por estado. Selecciona una tarjeta para filtrar la tabla; púlsala otra vez para quitar ese estado.</p><div>{(result.estados || []).map(item => <button type="button" key={item.estado} disabled={loading || Boolean(pending)} aria-pressed={applied.estado.includes(item.estado)} onClick={() => filtrarEstado(item.estado)}><span>{item.estado}</span><strong>{item.cantidad}</strong><small>casos · ver en la tabla</small></button>)}</div></section>}
     <section className="bev-panel" aria-busy={loading}>
-      <div className="bev-panel-head"><div><h2>{result && applied ? applied.cliente_id.length === 1 ? catalogos.clientes.find((c) => String(c.id) === applied.cliente_id[0])?.nombre || 'Casos del cliente' : `${applied.cliente_id.length} clientes seleccionados` : 'Seguimiento de casos'}</h2><p>Consumo = horas ejecutadas ÷ estimadas. El estado determina el cierre del caso.</p></div>
+      <div className="bev-panel-head"><div><h2>{result && applied ? applied.cliente_id.length === 1 ? catalogos.clientes.find((c) => String(c.id) === applied.cliente_id[0])?.nombre || 'Casos del cliente' : `${applied.cliente_id.length} clientes seleccionados` : 'Backlog de evolutivos'}</h2><p>Consumo = horas ejecutadas ÷ estimadas. El estado determina el cierre del caso.</p></div>
         {applied && <button className="bev-button secondary" disabled={loading} onClick={() => load(applied, result?.page || 1)}>Actualizar</button>}</div>
       <div className="bev-table-tools">
         <div><strong>Personaliza tu tabla</strong><span>{columns.length} de {BACKLOG_COLUMNS.length} columnas visibles · tu selección se guarda en este navegador</span></div>

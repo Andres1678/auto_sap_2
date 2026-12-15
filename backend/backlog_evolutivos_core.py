@@ -1,84 +1,34 @@
-"""Reglas puras de identidad y consumo de estimación del backlog."""
 import re
-import unicodedata
-from decimal import Decimal, InvalidOperation
 
-CERRADOS = {'CERRADO', 'CERRADA', 'CANCELADO', 'CANCELADA', 'RECHAZADO', 'RECHAZADA',
-            'FINALIZADO', 'FINALIZADA', 'COMPLETADO', 'COMPLETADA'}
-INVALIDOS = {'', '0', 'NA', 'N/A', 'NONE', 'NULL', 'NO APLICA'}
-
-
-def texto(value):
-    return ' '.join(unicodedata.normalize('NFKC', str(value or '')).strip().upper().split())
-
-
-def cerrado(value):
-    return texto(value) in CERRADOS
-
-
-def clave(value):
-    return re.sub(r'[\s-]+', '', texto(value))
-
-
-def identidades(value):
-    raw = texto(value)
-    if raw in INVALIDOS:
-        return set()
-    pattern = re.compile(r'(?<![A-Z0-9])(SD|RF)[ -]*(\d+)(?![A-Z0-9])')
-    matches = list(pattern.finditer(raw))
-    rest = pattern.sub('', raw).strip(' /,;|+()-\t\r\n')
-    if matches and not rest:
-        return {m.group(1) + m.group(2) for m in matches}
-    return {clave(raw)} if clave(raw) not in {'', '0', 'NA', 'N/A', 'NONE', 'NULL'} else set()
-
-
-def indice_casos(casos):
-    indice = {}
-    for row in casos:
-        for token in identidades(row.numero) | identidades(row.caso_sm):
-            indice.setdefault(token, set()).add(row.id)
-    return indice
-
-
-def resolver_registro(cliente_case, interno_case, indice):
-    """Prioriza SD inequívoco; RF compartido exige SD. Conflictos no se suman."""
-    tokens = identidades(cliente_case) | identidades(interno_case)
-    sd_matches = [indice[t] for t in tokens if t.startswith('SD') and t in indice]
-    other_matches = [indice[t] for t in tokens if not t.startswith('SD') and t in indice]
-    candidates = set().union(*(sd_matches + other_matches)) if sd_matches or other_matches else set()
-    if sd_matches:
-        sd_ids = set().union(*sd_matches)
-        if len(sd_ids) == 1:
-            selected = next(iter(sd_ids))
-            if all(selected in ids for ids in other_matches):
-                return selected, set()
-        return None, candidates
-    if len(candidates) == 1:
-        return next(iter(candidates)), set()
-    return None, candidates
-
-
-def metricas(estimadas, ejecutadas):
-    estimadas = Decimal(str(estimadas)) if estimadas is not None else None
-    ejecutadas = Decimal(str(ejecutadas or 0))
-    return {'horas_estimadas': float(estimadas) if estimadas is not None else None,
-            'horas_ejecutadas': round(float(ejecutadas), 2),
-            'porcentaje': round(float(ejecutadas / estimadas * 100), 2) if estimadas and estimadas > 0 else None,
-            'horas_restantes': round(float(max(Decimal('0'), estimadas - ejecutadas)), 2) if estimadas is not None else None,
-            'horas_excedidas': round(float(max(Decimal('0'), ejecutadas - estimadas)), 2) if estimadas is not None else None}
-
-
-def validar_estimacion(value):
-    if value is None or value == '':
-        return None
-    if isinstance(value, bool):
-        raise ValueError('Las horas estimadas deben ser un número válido.')
-    try:
-        amount = Decimal(str(value).strip().replace(',', '.'))
-    except InvalidOperation:
-        raise ValueError('Las horas estimadas deben ser un número válido.')
-    if not amount.is_finite() or amount < 0 or amount > Decimal('99999999.99'):
-        raise ValueError('Las horas estimadas deben estar entre 0 y 99999999,99.')
-    if amount != amount.quantize(Decimal('0.01')):
-        raise ValueError('Las horas estimadas admiten máximo dos decimales.')
-    return amount
+def ultima_observacion(value):
+    """Último bloque fechado al inicio de línea; el texto fuente no se modifica."""
+    from datetime import datetime
+    raw = str(value or '').strip()
+    if not raw:
+        return ''
+    pattern = re.compile(r'^\s*(?:(\d{4})[-/](\d{1,2})[-/](\d{1,2})|(\d{1,2})[./-](\d{1,2})[./-](\d{4}|\d{2}))(?:[ T]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?(?=\s|$|[-:])')
+    lines = raw.splitlines()
+    starts = []
+    for i, line in enumerate(lines):
+        match = pattern.match(line)
+        if not match:
+            continue
+        a, b, c, d, e, f, hour, minute, second = match.groups()
+        year, month, day = (int(a),int(b),int(c)) if a else (int(f) + (2000 if len(f)==2 else 0),int(e),int(d))
+        try:
+            stamp = datetime(year,month,day,int(hour or 0),int(minute or 0),int(second or 0))
+        except ValueError:
+            continue
+        starts.append((i, stamp))
+    if not starts:
+        # Sin fechas no se inventa cronología: mostrar el primer bloque guardado.
+        return re.split(r'\n\s*\n',raw,maxsplit=1)[0].strip()
+    position = max(range(len(starts)), key=lambda n:(starts[n][1],-starts[n][0]))
+    start = starts[position][0]
+    end = starts[position+1][0] if position+1<len(starts) else len(lines)
+    bloque = '\n'.join(lines[start:end]).strip()
+    # Las entradas manuales nuevas sangran sus continuaciones y se separan
+    # del historial mediante una línea vacía; no anexar texto antiguo sin fecha.
+    if re.match(r'^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2})? - Seguimiento por ', bloque):
+        return re.split(r'\n\s*\n', bloque, maxsplit=1)[0].strip()
+    return bloque
