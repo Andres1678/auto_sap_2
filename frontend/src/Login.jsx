@@ -85,6 +85,10 @@ const Login = ({ onLoginSuccess }) => {
         throw new Error("La respuesta del servidor no contiene 'token'");
       }
 
+      // Mantener el horario del login explícito en el estado que recibe la app.
+      const horarioSesion = String(horario || user.horarioSesion || user.horario || '').trim();
+      user.horarioSesion = horarioSesion;
+      user.horario = horarioSesion;
       localStorage.clear();
 
       localStorage.setItem("token", token);
@@ -96,8 +100,8 @@ const Login = ({ onLoginSuccess }) => {
         localStorage.setItem("consultorId", user.consultor_id);
       }
 
-      if (horario) {
-        localStorage.setItem("horarioSesion", horario);
+      if (horarioSesion) {
+        localStorage.setItem("horarioSesion", horarioSesion);
       }
 
       Swal.fire({

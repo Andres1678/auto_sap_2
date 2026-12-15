@@ -124,9 +124,8 @@ const rangoTurnoBasis = (codigo, fecha) => {
 };
 
 const HORARIOS_FUNCIONAL_PERMITIDOS = [
-  "08:30 - 18:00",
-  "07:30 - 16:00",
-  "07:00 - 16:00",
+  "08:00 - 16:30", "08:30 - 18:00", "08:00 - 17:30",
+  "07:00 - 16:30", "07:00 - 16:00", "07:30 - 16:00",
 ];
 
 const HORARIO_FUNCIONAL_DEFAULT = "08:30 - 18:00";
@@ -149,6 +148,7 @@ const resolveHorarioTrabajo = (horarioUsuario, equipo = "", fecha = "", activida
   if (turno) return rangoTurnoBasis(turno, fecha);
 
   if (equipoNorm === "FUNCIONAL") {
+    if (parseRange(horario)) return horario;
     if (HORARIOS_FUNCIONAL_PERMITIDOS.includes(horario)) return horario;
     if (HORARIOS_FUNCIONAL_ANTERIORES[horario]) return HORARIOS_FUNCIONAL_ANTERIORES[horario];
 
@@ -728,10 +728,11 @@ const Registro = ({ userData }) => {
   );
 
   const horarioUsuario = (
-    userData?.horario ??
-    userData?.user?.horario ??
-    userData?.user?.horarioSesion ??
-    localStorage.getItem("horarioSesion") ??
+    userData?.horarioSesion ||
+    userData?.user?.horarioSesion ||
+    localStorage.getItem("horarioSesion") ||
+    userData?.horario ||
+    userData?.user?.horario ||
     ''
   );
   const rol = String(

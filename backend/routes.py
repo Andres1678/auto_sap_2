@@ -39,6 +39,7 @@ _HORARIO_RE = re.compile(r"^\s*\d{2}:\d{2}\s*-\s*\d{2}:\d{2}\s*$", re.I)
 
 FUNCIONAL_HORARIOS_PERMITIDOS = [
     "08:00 - 16:30",
+    "07:30 - 16:00",
     "08:30 - 18:00",
     "08:00 - 17:30",
     "07:00 - 16:30",
@@ -76,6 +77,9 @@ def _normalizar_horario_trabajo_por_equipo(horario_trabajo, equipo, fecha=None):
         return _rango_turno_basis(codigo, fecha) if equipo_norm == "BASIS" else (FUNCIONAL_HORARIO_DEFAULT if equipo_norm == "FUNCIONAL" else None)
 
     if equipo_norm == "FUNCIONAL":
+        if _HORARIO_RE.fullmatch(horario):
+            return horario
+
         if horario in FUNCIONAL_HORARIOS_PERMITIDOS:
             return horario
 
@@ -810,7 +814,7 @@ def login():
         if not ok:
             return jsonify({"mensaje": msg or "Horario inválido"}), 400
 
-        rango = horario.strip()
+        rango = _normalizar_horario_text(horario)
         h = Horario.query.filter_by(rango=rango).first()
         if not h:
             h = Horario(rango=rango)
@@ -818,6 +822,10 @@ def login():
             db.session.flush()
 
         consultor.horario_id = h.id
+        consultor.horario_obj = h
+
+    horario_sesion = (_normalizar_horario_text(horario) if horario else
+                      (consultor.horario_obj.rango if consultor.horario_obj else "N/D"))
 
     # Cerrar sesiones activas anteriores del mismo consultor
     Login.query.filter_by(consultor_id=consultor.id, activo=True).update({
@@ -830,7 +838,7 @@ def login():
     login_log = Login(
         consultor_id=consultor.id,
         usuario=consultor.usuario,
-        horario_asignado=(consultor.horario_obj.rango if consultor.horario_obj else (horario or "N/D")),
+        horario_asignado=horario_sesion,
         ip_address=_client_ip(),
         user_agent=request.headers.get("User-Agent", ""),
         fecha_login=datetime.utcnow(),
@@ -851,7 +859,8 @@ def login():
         "nombre": consultor.nombre,
         "rol": consultor.rol_obj.nombre.upper() if consultor.rol_obj else "CONSULTOR",
         "equipo": consultor.equipo_obj.nombre.upper() if consultor.equipo_obj else "SIN EQUIPO",
-        "horario": consultor.horario_obj.rango if consultor.horario_obj else (horario or "N/D"),
+        "horario": horario_sesion,
+        "horarioSesion": horario_sesion,
         "consultor_id": consultor.id,
         "modulos": modulos_payload,
         "modulo": modulos_payload[0]["nombre"] if modulos_payload else "SIN MODULO",
@@ -1770,8 +1779,19 @@ def registrar_hora():
     # ------------------------------------------------------------------
     # 7) HORARIO DE TRABAJO
     # ------------------------------------------------------------------
+    # Para registros propios nuevos, la sesión autenticada es la fuente del turno.
+    # Al crear para otro consultor se conserva su horario/payload, no el del actor.
+    sesion_horario = getattr(g, 'current_session', None)
+    actor_horario = getattr(g, 'current_user', None)
+    if actor_horario is None:
+        sesion_horario, actor_horario = _get_consultor_from_token()
+    horario_sesion_registro = (
+        getattr(sesion_horario, 'horario_asignado', None)
+        if actor_horario is not None and actor_horario.id == consultor.id else None
+    )
     horario_trabajo_raw = (
-        pick(data, 'horario_trabajo', 'horarioTrabajo')
+        horario_sesion_registro
+        or pick(data, 'horario_trabajo', 'horarioTrabajo')
         or (Horario.query.get(consultor.horario_id).rango if consultor.horario_id else None)
     )
 
