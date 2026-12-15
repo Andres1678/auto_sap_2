@@ -38,6 +38,7 @@ bp = Blueprint('routes', __name__, url_prefix="/api")
 _HORARIO_RE = re.compile(r"^\s*\d{2}:\d{2}\s*-\s*\d{2}:\d{2}\s*$", re.I)
 
 FUNCIONAL_HORARIOS_PERMITIDOS = [
+    "08:00 - 16:30",
     "08:30 - 18:00",
     "08:00 - 17:30",
     "07:00 - 16:30",
