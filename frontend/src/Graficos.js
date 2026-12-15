@@ -1,4 +1,3 @@
-import CasosConsultorEstadoChart from './GraficosOperacion/CasosConsultorEstadoChart';
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import Modal from 'react-modal';
 import './PanelGraficos.css';
@@ -1605,7 +1604,6 @@ export default function Graficos() {
             />
           </div>
 
-          <CasosConsultorEstadoChart filtros={appliedFilters} rol={rolUpper} usuario={usuario} equipo={equipoUser} />
 
           <CasosPorEquipoChart
             data={registrosCasosEquipo}

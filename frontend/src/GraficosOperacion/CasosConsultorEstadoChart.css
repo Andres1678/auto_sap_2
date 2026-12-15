@@ -63,3 +63,8 @@
 .cc-observation-history > span { color: #6e8198; font-size: 10px; font-weight: 750; text-transform: uppercase; letter-spacing: .04em; }
 .cc-observation-history p { margin: 10px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; color: #425c78; line-height: 1.75; }
 .cc-muted { color: #7a8ba1; }
+
+.cc-inline-detail { margin-top:24px; padding-top:24px; border-top:1px solid #dce5ef; }
+.cc-bar-row.selected { background:#e8f1ff; outline:2px solid #7da7df; outline-offset:2px; }
+.cc-last-comment { padding:12px; background:#fffdf3; border:1px solid #e3dfc0; border-radius:8px; }
+.cc-last-comment p { margin:9px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.75; }

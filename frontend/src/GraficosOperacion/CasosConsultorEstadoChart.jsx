@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import Modal from 'react-modal';
 import { jfetch } from '../lib/api';
 import './CasosConsultorEstadoChart.css';
 
@@ -74,30 +73,27 @@ export default function CasosConsultorEstadoChart({ filtros, rol, usuario, equip
       <div className="cc-legend">{estados.map((estado) => <span key={estado}><i style={{background:color(estado)}} />{estado}</span>)}</div>
       <div className="cc-groups">{visible.map((consultor) => <article className="cc-consultor" key={consultor.id}>
         <div className="cc-consultor-name"><h3>{consultor.nombre}</h3><span>{consultor.total} casos</span></div>
-        <div className="cc-bars">{consultor.estados.map((state) => <button type="button" key={state.estado} className="cc-bar-row" onClick={() => loadDetail({id:consultor.id,nombre:consultor.nombre,estado:state.estado})} aria-label={`${consultor.nombre}: ${state.cantidad} casos en ${state.estado}. Abrir detalle.`}>
+        <div className="cc-bars">{consultor.estados.map((state) => <button type="button" key={state.estado} className={`cc-bar-row ${selection?.id === consultor.id && selection?.estado === state.estado ? 'selected' : ''}`} aria-pressed={selection?.id === consultor.id && selection?.estado === state.estado} onClick={() => loadDetail({id:consultor.id,nombre:consultor.nombre,estado:state.estado})} aria-label={`${consultor.nombre}: ${state.cantidad} casos en ${state.estado}. Filtrar tabla.`}>
           <span className="cc-bar-label">{state.estado}</span><span className="cc-track"><span className="cc-fill" style={{width:`${state.cantidad/max*100}%`,background:color(state.estado)}} /></span><strong>{state.cantidad}</strong>
         </button>)}</div>
       </article>)}</div>
       <footer className="cc-pager"><span>Consultores {(page-1)*8+1}–{Math.min(page*8,groups.length)} de {groups.length}</span><div><button className="cc-button" disabled={page<=1} onClick={() => setPage((p) => p-1)}>Anterior</button><button className="cc-button" disabled={page*8>=groups.length} onClick={() => setPage((p) => p+1)}>Siguiente</button></div></footer>
     </>}
     {data?.sin_asignacion_resuelta > 0 && <p className="cc-warning">{data.sin_asignacion_resuelta} casos no tienen una asignación inequívoca en el catálogo de consultores y no se incluyen en las barras.</p>}
-    <p className="cc-note">Un caso asignado a varios consultores cuenta para cada uno. Las horas registradas del modal incluyen a todos los consultores que trabajaron en el caso; no representan un avance funcional certificado.</p>
-    <Modal isOpen={Boolean(selection)} onRequestClose={close} className="cc-modal" overlayClassName="cc-overlay" contentLabel="Casos del consultor por estado" shouldCloseOnEsc shouldCloseOnOverlayClick>
-      <header className="cc-modal-head"><div><span className="cc-eyebrow">Detalle por estado</span><h2>{selection?.nombre}</h2><p>{selection?.estado}{detail ? ` · ${detail.total} casos` : ''}</p></div><button type="button" className="cc-button" onClick={close} aria-label="Cerrar detalle">Cerrar ×</button></header>
+    <p className="cc-note">Un caso asignado a varios consultores cuenta para cada uno. Las horas registradas de la tabla incluyen a todos los consultores que trabajaron en el caso; no representan un avance funcional certificado.</p>
+    {selection && <section className="cc-inline-detail" aria-label="Casos del consultor por estado">
+      <header className="cc-modal-head"><div><span className="cc-eyebrow">Detalle por estado</span><h2>{selection?.nombre}</h2><p>{selection?.estado}{detail ? ` · ${detail.total} casos` : ''}</p></div><button type="button" className="cc-button" onClick={close} aria-label="Cerrar detalle">Quitar selección ×</button></header>
       <p className="cc-caption">Estimación: Total horas estimadas de Calificación. Registradas: histórico completo asociado al SD/RF y cliente, sin duplicar una fila que coincida por ambas referencias.</p>
       {detailError && <p className="cc-error" role="alert">{detailError} <button type="button" className="cc-button" onClick={() => loadDetail(selection)}>Reintentar</button></p>}
       {detailLoading ? <p className="cc-empty" role="status">Calculando horas de los casos…</p> : detail && <>
         <div className="cc-table-scroll" tabIndex={0} role="region" aria-label="Casos y horas, tabla desplazable"><table><thead><tr>{['SD / ID','RF','Cliente','Caso / actividad','Estado','Estimadas','Registradas del caso','Consumo','Observaciones','Por revisar'].map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead><tbody>{detail.data.map((row) => <tr key={row.id}>
           <td>{row.sd || '—'}</td><td>{row.rf || '—'}</td><td>{row.cliente}</td><td>{row.asunto || '—'}</td><td>{row.estado}</td>
           <td>{row.horas_estimadas === null ? 'Sin estimación' : `${number(row.horas_estimadas)} h`}</td><td>{row.horas_ejecutadas === null ? 'Cliente por asociar' : `${number(row.horas_ejecutadas)} h`}</td>
-          <td><span className={row.porcentaje>100?'cc-over':''}>{row.porcentaje===null?'—':`${number(row.porcentaje)} %`}</span>{row.horas_excedidas>0 && <small>+{number(row.horas_excedidas)} h</small>}</td><td className="cc-observations">{row.observaciones ? <details>
-            <summary><span className="cc-observation-label cc-closed-only">Última observación</span><span className="cc-observation-preview">{row.ultima_observacion || row.observaciones}</span><span className="cc-observation-toggle"><span className="cc-closed-only">Ver historial completo</span><span className="cc-open-only">Ocultar historial</span></span></summary>
-            <div className="cc-observation-history"><span>Historial de Calificación</span><p>{row.observaciones}</p></div>
-          </details> : <span className="cc-muted">Sin observaciones</span>}</td><td>{row.cliente_sin_mapear ? 'Mapear cliente' : row.registros_ambiguos ? `${row.registros_ambiguos} registros ambiguos` : '—'}</td>
+          <td><span className={row.porcentaje>100?'cc-over':''}>{row.porcentaje===null?'—':`${number(row.porcentaje)} %`}</span>{row.horas_excedidas>0 && <small>+{number(row.horas_excedidas)} h</small>}</td><td className="cc-observations"><div className="cc-last-comment"><span className="cc-observation-label">Último comentario</span><p className="cc-observation-preview">{row.ultima_observacion || 'Sin observaciones'}</p></div></td><td>{row.cliente_sin_mapear ? 'Mapear cliente' : row.registros_ambiguos ? `${row.registros_ambiguos} registros ambiguos` : '—'}</td>
         </tr>)}</tbody></table></div>
         {!detail.data.length && <p className="cc-empty">El grupo ya no tiene casos. Actualiza el gráfico.</p>}
         <footer className="cc-pager"><span>Página {detail.page} de {Math.max(1,Math.ceil(detail.total/detail.page_size))}</span><div><button className="cc-button" disabled={detailLoading || detail.page<=1} onClick={() => loadDetail(selection,detail.page-1)}>Anterior</button><button className="cc-button" disabled={detailLoading || detail.page*detail.page_size>=detail.total} onClick={() => loadDetail(selection,detail.page+1)}>Siguiente</button></div></footer>
       </>}
-    </Modal>
+    </section>}
   </section>;
 }
