@@ -28,14 +28,6 @@ function Planificacion({ row, clientes, headers, onClose, onSaved }) {
   const [error, setError] = useState('');
   const busy = useRef(false);
   useEffect(() => { const element = dialog.current; element.showModal(); return () => element.close(); }, []);
-  useEffect(() => {
-    const actualizar = () => { if (applied) load(applied, result?.page || 1); };
-    const alStorage = event => { if (event.key === 'casos-actualizar') actualizar(); };
-    window.addEventListener('casos-actualizar', actualizar);
-    window.addEventListener('focus', actualizar);
-    window.addEventListener('storage', alStorage);
-    return () => { window.removeEventListener('casos-actualizar', actualizar); window.removeEventListener('focus', actualizar); window.removeEventListener('storage', alStorage); };
-  }, [applied, result?.page, load]);
   const change = (event) => setForm((old) => ({ ...old, [event.target.name]: event.target.value }));
   const save = async (event) => {
     event.preventDefault();
@@ -136,6 +128,14 @@ export default function BacklogEvolutivos() {
       if (seq === sequence.current && e.name !== 'AbortError') { setError(e.message); setResult(null); }
     } finally { if (seq === sequence.current) setLoading(false); }
   }, [headers]);
+  useEffect(() => {
+    const actualizar = () => { if (applied) load(applied, result?.page || 1); };
+    const alStorage = event => { if (event.key === 'casos-actualizar') actualizar(); };
+    window.addEventListener('casos-actualizar', actualizar);
+    window.addEventListener('focus', actualizar);
+    window.addEventListener('storage', alStorage);
+    return () => { window.removeEventListener('casos-actualizar', actualizar); window.removeEventListener('focus', actualizar); window.removeEventListener('storage', alStorage); };
+  }, [applied, result?.page, load]);
   const change = (event) => setDraft((old) => ({ ...old, [event.target.name]: event.target.value }));
   const pending = applied && JSON.stringify(draft) !== JSON.stringify(applied);
   const apply = (event) => { event.preventDefault(); if (!draft.cliente_id.length) { setError('Selecciona al menos un cliente.'); return; } setNotice(''); setApplied({ ...draft }); load(draft); };
