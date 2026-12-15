@@ -33,6 +33,13 @@ export default function CasosConsultorEstadoChart({ filtros, rol, usuario, equip
   const detailSeq = useRef(0);
   const [reload,setReload] = useState(0);
   useEffect(() => {
+    const refresh = () => setReload(value => value + 1);
+    const storage = event => { if (event.key === 'casos-actualizar') refresh(); };
+    window.addEventListener('casos-actualizar', refresh);
+    window.addEventListener('storage', storage);
+    return () => { window.removeEventListener('casos-actualizar', refresh); window.removeEventListener('storage', storage); };
+  }, []);
+  useEffect(() => {
     const controller = new AbortController(); let live = true;
     setLoading(true); setError(''); setPage(1); setData(null);
     detailSeq.current += 1; detailAbort.current?.abort(); setSelection(null); setDetail(null);

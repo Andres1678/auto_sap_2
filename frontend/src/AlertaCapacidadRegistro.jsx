@@ -2,13 +2,15 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { jfetch } from './lib/api';
 import './AlertaCapacidadRegistro.css';
+import AlertaCasosConsultor from './AlertaCasosConsultor';
+import './SeguimientoCasos.css';
 
 const CADA_DOS_HORAS = 2 * 60 * 60 * 1000;
 const REVISAR_CADA = 5 * 60 * 1000;
 const numero = new Intl.NumberFormat('es-CO', { maximumFractionDigits: 2 });
 const fechaTexto = iso => new Date(`${iso}T12:00:00`).toLocaleDateString('es-CO', { day: '2-digit', month: 'short' });
 
-export default function AlertaCapacidadRegistro({ userData }) {
+function RecordatorioCapacidad({ userData }) {
   const usuario = String(userData?.usuario ?? userData?.user?.usuario ?? '').trim().toLowerCase();
   const [datos, setDatos] = useState(null);
   const [visible, setVisible] = useState(false);
@@ -81,4 +83,8 @@ export default function AlertaCapacidadRegistro({ userData }) {
       <strong>{fechaTexto(d.fecha)}</strong><span>{d.sin_registro ? 'Sin registro' : `${numero.format(d.registradas)} / ${numero.format(d.esperadas)} h`} · faltan {numero.format(d.faltantes)} h</span>
     </li>)}</ul>}
   </aside>;
+}
+
+export default function AlertaCapacidadRegistro({ userData }) {
+  return <div className="recordatorios-stack"><AlertaCasosConsultor userData={userData} /><RecordatorioCapacidad userData={userData} /></div>;
 }

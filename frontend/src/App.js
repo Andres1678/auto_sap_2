@@ -43,6 +43,7 @@ import ControlBolsaClienteCoeSap from './ControlBolsaClienteCoeSap';
 import CargosPage from './CargosPage';
 import EspecialidadesPage from './EspecialidadesPage';
 import AlertaCapacidadRegistro from './AlertaCapacidadRegistro';
+import SeguimientoCasosPage from './SeguimientoCasosPage';
 import ModelosCapacidadesCoeSap from './ModelosCapacidadesCoeSap';
 import AsistenciaTriara from './AsistenciaTriara';
 
@@ -279,6 +280,7 @@ function App() {
 
           <AlertaCapacidadRegistro userData={userData} />
           <Routes>
+            <Route path="/mis-casos" element={<SeguimientoCasosPage />} />
             <Route path="/" element={<Registro userData={userData} />} />
 
             <Route path="/asistencia-triara" element={<AsistenciaTriara />} />

@@ -1845,6 +1845,19 @@ export default function CalificacionCoeSapFuncional() {
   }, [fetchRows]);
 
   useEffect(() => {
+    const refresh = () => fetchRows();
+    const storage = event => { if (event.key === "casos-actualizar") refresh(); };
+    window.addEventListener("casos-actualizar", refresh);
+    window.addEventListener("storage", storage);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.removeEventListener("casos-actualizar", refresh);
+      window.removeEventListener("storage", storage);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [fetchRows]);
+
+  useEffect(() => {
     fetchCatalogos();
   }, [fetchCatalogos]);
 
