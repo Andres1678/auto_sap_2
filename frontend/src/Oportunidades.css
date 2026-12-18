@@ -2604,3 +2604,43 @@
 
 /* Código interno generado por la oportunidad principal. */
 .tabla-oportunidades .codigo-interno-auto { display:inline-block; padding:6px 10px; border-radius:8px; background:#e0f2fe; color:#075985; font-size:.85rem; font-weight:600; }
+
+
+/* Descripciones completas: sin recorte ni límite de líneas en filas principales y asociadas. */
+.oportunidades-wrapper .tabla-oportunidades tbody td:is(.descripcion-ot-col, .descripcion-ot-wrap-cell, .servicio-col, .servicio-wrap-cell) {
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  white-space: pre-wrap !important;
+  overflow-wrap: anywhere !important;
+  word-break: normal !important;
+  vertical-align: middle !important;
+  line-height: 1.55 !important;
+  padding-top: 12px !important;
+  padding-bottom: 12px !important;
+}
+.oportunidades-wrapper .tabla-oportunidades tbody td:is(.descripcion-ot-col, .descripcion-ot-wrap-cell, .servicio-col, .servicio-wrap-cell) .cell-multiline-text {
+  display: block !important;
+  -webkit-line-clamp: unset !important;
+  line-clamp: unset !important;
+  -webkit-box-orient: initial !important;
+  height: auto !important;
+  max-height: none !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  white-space: pre-wrap !important;
+  overflow-wrap: anywhere !important;
+  word-break: normal !important;
+  line-height: 1.55 !important;
+}
+/* Centrar el título sin convertir el th en flex: conserva columnas y encabezados fijos. */
+.oportunidades-wrapper .tabla-oportunidades thead tr:first-child th.descripcion-ot-col {
+  text-align: center !important;
+  vertical-align: middle !important;
+  white-space: normal !important;
+  padding-top: 12px !important;
+  padding-bottom: 12px !important;
+  line-height: 1.35 !important;
+}
